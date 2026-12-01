@@ -5,6 +5,9 @@
 // Las llamadas van al Hub (PUBLIC_HUB_URL). Con PUBLIC_SIGNUP_SIMULATE=1 se simula todo en el navegador para ver el flujo.
 // Si el Hub falla al crear el alta, la solicitud queda como prospecto por correo (api/alta.js).
 import "../styles/onboarding.css";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import Navbar from "../components/landing/Navbar.astro";
+import LandingFooter from "../components/landing/LandingFooter.astro";
 import { acceptedDocuments } from "../data/legal.mjs";
 import { CONTACT } from "../data/contacto.mjs";
 
@@ -82,137 +85,53 @@ const BANKS = [
 const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 ---
 
-<!doctype html>
-<html lang="es">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-        <meta
-            name="description"
-            content="Adquiere Midaz: cuéntanos de tu negocio, elige tu plan, acepta el contrato, paga y recibe tus credenciales por correo."
-        />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta name="generator" content={Astro.generator} />
-        <title>Adquiere Midaz | Midaz</title>
+<LandingLayout
+    title="Adquiere Midaz | Midaz"
+    description="Adquiere Midaz: cuéntanos de tu negocio, elige tu plan, acepta el contrato, paga y recibe tus credenciales por correo."
+    intro={false}
+>
+    <Navbar home={false} />
+    <main class="alta">
+        <img src="/landing/icons/hero-vector.svg" alt="" aria-hidden="true" width="901" height="863" class="alta-mark" />
+        <section class="alta-head">
+            <h1>Adquiere Midaz<span>.</span></h1>
+            <p class="alta-sub">Elige tu plan y empieza a vender hoy.</p>
+            <p class="alta-lead">Cuéntanos de tu negocio, te recomendamos el plan y al terminar recibes tus credenciales por correo.</p>
+            <ul class="alta-chips">
+                <li><img src="/landing/icons/fast-forward.svg" alt="" width="20" height="20" />Sin permanencia</li>
+                <li><img src="/landing/icons/account-balance-azul.svg" alt="" width="20" height="20" />Pagas en bolívares a la tasa BCV</li>
+                <li><img src="/landing/icons/shield-card-azul.svg" alt="" width="20" height="20" />Tarjeta, C2P o Pago Móvil</li>
+            </ul>
+        </section>
 
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@600;700&family=Funnel+Sans:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <style is:global>
-            html, body { overflow-x: hidden; }
-            .wrap.wide { max-width: 940px; }
-            .sim-banner { margin: 10px 0 0; padding: 8px 12px; border-radius: 9px; background: var(--maybe-bg); color: var(--maybe); font-size: 12.5px; font-weight: 600; }
-            .plans { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: stretch; }
-            @media (max-width: 800px) { .plans { grid-template-columns: minmax(0, 1fr); } .plan.featured { order: -1; } }
-            .plan {
-                position: relative; text-align: left; font-family: inherit; color: var(--text); cursor: pointer;
-                background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius);
-                padding: 18px 16px; display: flex; flex-direction: column; gap: 6px; transition: 0.15s ease; box-shadow: var(--shadow); min-width: 0;
-            }
-            .plan:hover { border-color: var(--blue); }
-            .plan[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
-            .plan.featured { border-color: var(--blue); padding-block: 26px; box-shadow: 0 0 0 3px var(--blue-soft), var(--shadow); }
-            .plan .name { font-family: "Funnel Display", serif; font-size: 18px; font-weight: 700; color: var(--heading); }
-            .plan .price { font-size: 24px; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
-            .plan.featured .price { font-size: 36px; line-height: 1.1; }
-            .plan .price small { font-size: 13px; font-weight: 600; color: var(--text-dim); }
-            .plan .save { font-size: 12px; font-weight: 700; color: var(--good); }
-            .plan ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
-            .plan li { font-size: 13px; padding-left: 18px; position: relative; }
-            .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--good); font-weight: 700; }
-            .plan .tag { align-self: flex-start; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--amber); color: var(--navy); }
-            .plan .pick { margin-top: auto; padding-top: 10px; font-size: 12.5px; font-weight: 700; color: var(--blue); }
-            .period { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 14px; }
-            .period button { font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
-            .period button[aria-pressed="true"] { background: var(--surface); color: var(--heading); box-shadow: var(--shadow); }
-            .fine { font-size: 12.5px; color: var(--text-faint); margin: 14px 0 0; line-height: 1.5; }
-            .nav-total { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 12px; color: var(--text-dim); line-height: 1.3; }
-            .nav-total b { font-size: 15px; color: var(--heading); font-variant-numeric: tabular-nums; }
-            @media (max-width: 560px) {
-                .step-nav { flex-wrap: wrap; }
-                .step-nav .nav-total, .step-nav .missing-note, .step-nav .err { order: -1; flex-basis: 100%; }
-                .step-nav .nav-total { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 12px; }
-                .step-nav .missing-note:empty { display: none; }
-            }
-            .hint { font-size: 12.5px; color: var(--text-faint); }
-            .hint a, .err a, .link { color: var(--blue); font-weight: 600; }
-            .err { font-size: 13px; color: var(--bad); }
-            .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-            @media (max-width: 560px) { .opts { grid-template-columns: 1fr; } }
-            .opt {
-                text-align: left; font-family: inherit; color: var(--text); cursor: pointer; background: var(--surface);
-                border: 1.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; min-height: 60px;
-                display: flex; flex-direction: column; justify-content: center; gap: 3px; transition: 0.15s ease; box-shadow: var(--shadow);
-            }
-            .opt b { font-size: 16px; font-weight: 600; color: var(--heading); }
-            .opt small { font-size: 13px; color: var(--text-dim); }
-            .opt:hover { border-color: var(--blue); }
-            .opt[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
-            .opt[aria-pressed="true"] b { color: var(--blue); }
-            .doc { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; }
-            .phone { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 8px; }
-            select {
-                width: 100%; border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
-                color: var(--text); padding: 11px 10px; font-size: 14.5px; font-family: inherit;
-            }
-            .consent { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
-            .check-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--text); cursor: pointer; }
-            .check-row input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); cursor: pointer; }
-            .check-row a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-            .check-row.optional { color: var(--text-dim); font-size: 13.5px; }
-            .doc-links { display: flex; flex-direction: column; gap: 8px; margin: 0 0 16px; padding: 0; list-style: none; }
-            .doc-links li { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 11px 14px; font-size: 14px; display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-            .doc-links a { color: var(--blue); font-weight: 600; }
-            .done-box { text-align: center; padding: 28px 8px; }
-            .done-box .check { width: 56px; height: 56px; border-radius: 99px; background: var(--good-bg); color: var(--good); font-size: 28px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
-            .done-box p { color: var(--text-dim); font-size: 14.5px; line-height: 1.55; max-width: 46ch; margin: 10px auto 0; }
-            .done-box .btn { margin-top: 18px; display: inline-block; text-decoration: none; }
-            .otp { letter-spacing: 0.4em; font-size: 22px; text-align: center; font-variant-numeric: tabular-nums; }
-            .ts-box { margin-top: 14px; min-height: 0; }
-            .summary-line { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 14px 16px; margin-bottom: 16px; box-shadow: var(--shadow); font-size: 14px; }
-            .summary-line b { font-size: 17px; color: var(--heading); font-variant-numeric: tabular-nums; text-align: right; }
-            .methods { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
-            @media (max-width: 560px) { .methods { grid-template-columns: minmax(0, 1fr); } }
-            .method { text-align: left; font-family: inherit; color: var(--text); cursor: pointer; background: var(--surface); border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; }
-            .method b { font-size: 14.5px; color: var(--heading); }
-            .method small { font-size: 12px; color: var(--text-dim); }
-            .method[aria-selected="true"] { border-color: var(--blue); background: var(--blue-soft); }
-            .pay-note { background: var(--surface-2); border-radius: 10px; padding: 12px 14px; font-size: 13.5px; line-height: 1.6; margin-bottom: 14px; }
-            .grid-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-            @media (max-width: 520px) { .grid-two { grid-template-columns: minmax(0, 1fr); } }
-            .err-box { background: var(--bad-bg); color: var(--bad); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; margin-top: 12px; }
-            .info-box { background: var(--maybe-bg); color: var(--maybe); border-radius: 10px; padding: 10px 12px; font-size: 13.5px; margin-top: 12px; }
-            .loading { color: var(--text-dim); font-size: 14.5px; padding: 28px 0; text-align: center; }
-            footer.foot a { color: var(--blue); font-weight: 600; }
-        </style>
-    </head>
-    <body>
-        <div class="wrap" id="wrap">
-            <a class="brand" href="/" aria-label="Midaz, volver al inicio">
-                <img class="logo-light" src="/logo-blue.svg" alt="Midaz" />
-                <img class="logo-dark" src="/logo-white.svg" alt="" aria-hidden="true" />
-            </a>
-            <header class="topbar">
-                <span class="eyebrow">Midaz · Adquiere Midaz</span>
-                <h1>Arma tu Midaz</h1>
-            </header>
-            {SIMULATE && <p class="sim-banner">Modo simulación: no se envía nada al Hub ni se cobra. El código del correo es 123456.</p>}
+        <div class="alta-grid">
+            <aside class="alta-rail" aria-label="Cómo es el alta">
+                <div class="rail-card">
+                    <p class="rail-kicker">Tu alta en Midaz</p>
+                    <p class="rail-title">De la primera pregunta a tu primera venta</p>
+                    <ol class="rail-steps">
+                        <li data-phase><b>Tu negocio</b><span>Cuatro preguntas para saber qué plan te toca.</span></li>
+                        <li data-phase><b>Tu plan</b><span>Hasta tres opciones, con la recomendada adelante.</span></li>
+                        <li data-phase><b>Contrato y pago</b><span>Aceptas el contrato, dejas tus datos y pagas. Arranca es gratis.</span></li>
+                        <li data-phase><b>Tus credenciales</b><span>Te llegan por correo y Hermez te guía al entrar.</span></li>
+                    </ol>
+                </div>
+                <a class="rail-help" href={CONTACT.whatsappUrl} target="_blank" rel="noopener">
+                    <img src="/landing/icons/call.svg" alt="" width="22" height="22" />
+                    <span><b>¿Prefieres hablar con alguien?</b>WhatsApp {CONTACT.whatsappText}, {CONTACT.hours.toLowerCase()}. O escribe a {SUPPORT_EMAIL}.</span>
+                </a>
+            </aside>
 
-            <div class="step-progress">
-                <div class="step-label" id="stepLabel">Paso 1</div>
-                <div class="dots" id="stepDots"></div>
-            </div>
-
-            <div id="stepContainer"></div>
-
-            <footer class="foot">
-                ¿Prefieres hablar con alguien? Escríbenos por <a href={CONTACT.whatsappUrl} target="_blank" rel="noopener">WhatsApp al {CONTACT.whatsappText}</a>
-                ({CONTACT.hours.toLowerCase()}) o a <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-            </footer>
+            <section class="alta-card wrap" id="wrap" aria-live="polite">
+                {SIMULATE && <p class="sim-banner">Modo simulación: no se envía nada al Hub ni se cobra. El código del correo es 123456.</p>}
+                <div class="step-progress">
+                    <div class="step-label" id="stepLabel">Paso 1</div>
+                    <div class="dots" id="stepDots"></div>
+                </div>
+                <div id="stepContainer"></div>
+            </section>
         </div>
+    </main>
 
         <script is:inline define:vars={{ SUPPORT_EMAIL, QUESTIONS, SOURCES, DOC_TYPES, LEGAL, BANKS, CONFIG }}>
             (function () {
@@ -450,7 +369,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     state.step = Math.max(0, Math.min(i, firstOpen()));
                     persist();
                     render();
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    $("wrap").scrollIntoView({ behavior: "smooth", block: "start" });
                 }
                 function reset() {
                     var keep = { sellerCode: state.sellerCode, email: state.email };
@@ -461,7 +380,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     mem.plans = null; mem.otpSent = false; mem.salesFromHub = false;
                     persist();
                     render();
-                    window.scrollTo({ top: 0 });
+                    $("wrap").scrollIntoView({ block: "start" });
                 }
 
                 function render() {
@@ -473,6 +392,10 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         return '<span class="dot' + (i < state.step || done ? " done" : i === state.step ? " current" : "") + '"></span>';
                     }).join("");
                     $("stepLabel").textContent = done ? "Listo" : "Paso " + (state.step + 1) + " de " + list.length + " · " + list[state.step].label;
+                    // Riel de la izquierda: en qué fase va (negocio, plan, contrato y pago, credenciales).
+                    var lbl = done ? "" : list[state.step].label;
+                    var phase = done ? 3 : lbl === "Tu negocio" || lbl === "Con ventas" ? 0 : lbl === "Tu plan" ? 1 : 2;
+                    document.querySelectorAll("[data-phase]").forEach(function (el, i) { el.setAttribute("data-state", i < phase ? "done" : i === phase ? "current" : "next"); });
                     if (done) return renderDone();
                     var s = list[state.step];
                     if (s.kind === "q") renderQuestion(s.q);
@@ -485,7 +408,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     else renderPay();
                 }
 
-                function backButton() { return state.step > 0 ? '<button type="button" class="btn btn-outline" id="backBtn">◀ Atrás</button>' : "<span></span>"; }
+                function backButton() { return state.step > 0 ? '<button type="button" class="btn btn-outline" id="backBtn">Atrás</button>' : "<span></span>"; }
                 function bindBack() { var b = $("backBtn"); if (b) b.addEventListener("click", function () { goTo(state.step - 1); }); }
                 function errBox(id) { return '<div class="err-box" id="' + id + '" role="alert" hidden></div>'; }
                 function showErr(id, msg) { var e = $(id); if (!e) return; e.textContent = msg || ""; e.hidden = !msg; }
@@ -502,7 +425,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                             return '<button type="button" class="opt" data-value="' + esc(o[0]) + '" aria-pressed="' + (value === o[0]) + '">' +
                                 "<b>" + esc(o[1]) + "</b>" + (o[2] ? "<small>" + esc(o[2]) + "</small>" : "") + "</button>";
                         }).join("") + "</div>" +
-                        '<div class="step-nav">' + backButton() + (value ? '<button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button>' : "") + "</div>";
+                        '<div class="step-nav">' + backButton() + (value ? '<button type="button" class="btn btn-blue" id="nextBtn">Continuar</button>' : "") + "</div>";
                     container.querySelectorAll(".opt").forEach(function (b) {
                         b.addEventListener("click", function () {
                             var v = b.dataset.value;
@@ -529,7 +452,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                             '<p><a class="btn btn-blue" href="' + esc(waLink()) + '" target="_blank" rel="noopener">Escribir a ventas por WhatsApp</a></p>' +
                             '<p><a class="link" href="mailto:' + esc(SUPPORT_EMAIL) + '">O escríbenos a ' + esc(SUPPORT_EMAIL) + "</a></p>" +
                         "</div>" +
-                        '<div class="step-nav"><button type="button" class="btn btn-outline" id="salesBack">◀ Cambiar mi respuesta</button><span></span></div>';
+                        '<div class="step-nav"><button type="button" class="btn btn-outline" id="salesBack">Cambiar mi respuesta</button><span></span></div>';
                     $("salesBack").addEventListener("click", function () {
                         if (A.branches === "chain") delete A.branches;
                         mem.salesFromHub = false; mem.plans = null;
@@ -548,7 +471,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                                 SOURCES.map(function (s) { return '<button type="button" class="chip" data-source="' + esc(s) + '" aria-pressed="' + (state.source === s) + '">' + esc(s) + "</button>"; }).join("") +
                             "</div></div>" +
                         "</div>" +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button></div>';
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
                     function ok() { return /^\d{4}$/.test(state.sellerCode || "") || !!state.source; }
                     function update() {
                         $("nextBtn").disabled = !ok();
@@ -633,7 +556,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         '<p class="fine">Precios en dólares más IVA. Pagas en bolívares a la tasa BCV del día.</p>' +
                         '<div class="step-nav">' + backButton() +
                             '<span class="nav-fill nav-total">Plan ' + esc(p.name) + "<b>" + esc(planPrice(p).main + planPrice(p).per) + "</b></span>" +
-                            '<button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button></div>';
+                            '<button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
                     persist();
                     container.querySelectorAll(".plan").forEach(function (b) {
                         b.addEventListener("click", function () { state.planId = b.dataset.id; persist(); paintPlans('.plan[data-id="' + b.dataset.id + '"]'); });
@@ -740,7 +663,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                                 " y las " + legalLink("politicas") + ", y he leído la " + legalLink("privacidad") + " de Midaz.</span></label>" +
                             '<label class="check-row optional"><input type="checkbox" id="fMarketing"' + (consent.marketing ? " checked" : "") + '> <span>Quiero recibir novedades y promociones de Midaz por correo y WhatsApp.</span></label>' +
                         "</div>" +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button></div>';
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
                     function update() {
                         $("nextBtn").disabled = !consent.accepted;
                         $("missingNote").textContent = consent.accepted ? "" : "Falta: aceptar los documentos";
@@ -779,7 +702,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         "</div>" +
                         '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
                         errBox("sendError") +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + (planIsFree() ? "Crear mi cuenta" : "Ir al pago ▶") + "</button></div>";
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + (planIsFree() ? "Crear mi cuenta" : "Ir al pago") + "</button></div>";
                     if (!B.email) B.email = state.email;
                     function update() {
                         var m = missingBilling();
@@ -815,7 +738,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         persist();
                         goTo(state.step + 1);
                     }).catch(function (e) {
-                        btn.disabled = false; btn.textContent = planIsFree() ? "Crear mi cuenta" : "Ir al pago ▶";
+                        btn.disabled = false; btn.textContent = planIsFree() ? "Crear mi cuenta" : "Ir al pago";
                         if (e.status === 409 || e.code === "RIF_ALREADY_REGISTERED") {
                             return showErr("sendError", "Ya hay una empresa registrada con ese RIF. Si es la tuya, escríbenos por WhatsApp y te ayudamos a entrar.");
                         }
@@ -1062,5 +985,5 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 render();
             })();
         </script>
-    </body>
-</html>
+    <LandingFooter />
+</LandingLayout>
