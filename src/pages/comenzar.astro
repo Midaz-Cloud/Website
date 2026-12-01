@@ -636,13 +636,16 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 function paintPlans(focusSel) {
                     var list = mem.plans, p = chosen();
                     var rec = list.filter(function (x) { return x.role === "recommended"; })[0];
+                    // El Hub cobra el período del plan: el anual solo existe si todos los planes pagos tienen precio anual.
+                    var hasYearly = list.every(function (x) { return Number(x.priceMonthly) === 0 || (x.priceYearly !== null && x.priceYearly !== undefined); });
+                    if (!hasYearly) state.period = "monthly";
                     state.planName = p.name; state.free = planIsFree();
                     container.innerHTML =
                         '<div class="step-intro"><h2>Este es el plan para tu negocio</h2><p>Lo elegimos con tus respuestas. Si prefieres otro, tócalo. Sin permanencia: cambias de plan cuando tu negocio lo pida.</p></div>' +
-                        '<div class="period" role="group" aria-label="Forma de pago">' +
+                        (hasYearly ? '<div class="period" role="group" aria-label="Forma de pago">' +
                             '<button type="button" data-period="monthly" aria-pressed="' + (state.period !== "yearly") + '">Mensual</button>' +
                             '<button type="button" data-period="yearly" aria-pressed="' + (state.period === "yearly") + '">Anual</button>' +
-                        "</div>" +
+                        "</div>" : "") +
                         '<div class="plans">' + list.map(function (x) {
                             var pr = planPrice(x), feat = rec && x.id === rec.id;
                             return '<button type="button" class="plan' + (feat ? " featured" : "") + '" data-id="' + esc(x.id) + '" aria-pressed="' + (state.planId === x.id) + '">' +
