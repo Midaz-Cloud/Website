@@ -28,37 +28,12 @@ const QUESTIONS = [
         title: "¿Qué tipo de negocio tienes?",
         options: [
             ["retail", "Tienda o comercio", "Ropa, víveres, ferretería, tecnología…"],
-            ["food", "Restaurante o comida", "Restaurante, cafetería, comida rápida"],
+            ["restaurant", "Restaurante con mesas", "Atiendes en mesas, con comandas a cocina"],
+            ["food", "Comida rápida o para llevar", "Cafetería, mostrador, delivery"],
             ["pharmacy", "Farmacia"],
             ["services", "Servicios o clínica", "Consultorio, clínica, taller, peluquería…"],
             ["wholesale", "Mayorista o distribuidora", "Vendes a otros negocios"],
             ["other", "Otro"],
-        ],
-    },
-    {
-        key: "retailKind",
-        only: ["retail"],
-        short: "Vende",
-        title: "¿Qué vendes principalmente?",
-        options: [
-            ["clothes", "Ropa y calzado"],
-            ["grocery", "Víveres o abasto"],
-            ["hardware", "Ferretería"],
-            ["tech", "Tecnología"],
-            ["beauty", "Belleza y cuidado personal"],
-            ["other", "Otra cosa"],
-        ],
-    },
-    {
-        key: "foodService",
-        only: ["food"],
-        short: "Atención",
-        title: "¿Cómo atiendes a tus clientes?",
-        options: [
-            ["tables", "En mesas"],
-            ["counter", "En mostrador o para llevar"],
-            ["delivery", "Sobre todo delivery"],
-            ["mixed", "De todo un poco"],
         ],
     },
     {
@@ -81,7 +56,7 @@ const QUESTIONS = [
     },
     {
         key: "products",
-        only: ["retail", "food", "pharmacy", "wholesale", "other"],
+        only: ["retail", "restaurant", "food", "pharmacy", "wholesale", "other"],
         short: "Productos",
         title: "¿Cuántos productos manejas?",
         options: [["<200", "Menos de 200"], ["200-5000", "De 200 a 5.000"], ["5000+", "Más de 5.000"]],
@@ -377,12 +352,11 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 
                 function businessType() {
                     if (A.type === "services") return "service_only";
-                    if (A.type === "food") return A.foodService === "tables" ? "food_service" : "retail_food";
+                    if (A.type === "restaurant") return "food_service";
+                    if (A.type === "food") return "retail_food";
                     return "retail";
                 }
                 function businessDetail() {
-                    if (A.type === "retail") return optionLabel(qByKey("retailKind"), A.retailKind);
-                    if (A.type === "food") return optionLabel(qByKey("foodService"), A.foodService);
                     return optionLabel(qByKey("type"), A.type);
                 }
                 function productsVolume() {
