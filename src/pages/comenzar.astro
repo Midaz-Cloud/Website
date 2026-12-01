@@ -204,7 +204,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 // solicitud llega a soporte por correo (api/alta.js). Un 4xx no es caída: ese sí se muestra.
                 function hubDown(e) { return !e || !e.status || e.status >= 500; }
 
-                // Catálogo comercial (catalogo.midazlatam.com, REF + IVA): lo usan la simulación y el respaldo sin Hub.
+                // Catálogo comercial (catalogo.midazlatam.com, precios en USD): lo usan la simulación y el respaldo sin Hub.
                 var SIM_PLANS = [
                     { code: "arranca", name: "Arranca", m: 0, y: 0, hl: ["1 sucursal y 1 caja", "Hasta 200 productos", "Factura fiscal digital"] },
                     { code: "mi-negocio", name: "Mi Negocio", m: 15, y: 150, hl: ["1 sucursal y 2 cajas", "Productos ilimitados", "Clientes y fiado", "Soporte por WhatsApp"] },
@@ -242,7 +242,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                                 var s2 = SIM_PLANS.filter(function (x) { return "sim-" + x.code === body.planId; })[0] || SIM_PLANS[1];
                                 var amount = body.period === "yearly" ? s2.y : s2.m;
                                 if (!amount) return resolve({ signupId: "sim-1", status: "ACTIVE" });
-                                return resolve({ signupId: "sim-1", status: "PENDING_PAYMENT", checkout: { id: "sim-co", amountUsd: amount, amountVes: Math.round(amount * 47.35 * 100) / 100, rate: "47,35", methods: ["card", "c2p", "proof"], pagoMovil: { bankCode: "0191", phone: "0412-0000000" } } });
+                                return resolve({ signupId: "sim-1", status: "PENDING_PAYMENT", checkout: { id: "sim-co", amountUsd: amount, amountVes: Math.round(amount * 47.35 * 100) / 100, rate: "47,35", methods: ["card", "c2p", "proof"], pagoMovil: { bankCode: "0191", phone: "0412-0000000", rif: "J-00000000-0" } } });
                             }
                             if (method === "GET" && /^\/public\/signup\/[^/]+$/.test(p)) return resolve({ status: "ACTIVE" });
                             if (method === "POST" && /\/(pay-card|pay-c2p|payment-proof)$/.test(p)) {
@@ -261,7 +261,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 }
                 function questions() { return QUESTIONS.filter(applies); }
                 function isChain() { return A.branches === "chain" || mem.salesFromHub; }
-                // Pasos: preguntas, vendedor, plan, correo, contrato, facturación, pago (solo plan de pago). Cadena: se corta y va a ventas.
+                // Pasos: preguntas, vendedor, plan, correo, facturación (con la aceptación del contrato), pago (solo plan de pago). Cadena: se corta y va a ventas.
                 function steps() {
                     var qs = questions();
                     if (A.branches === "chain") {
@@ -270,7 +270,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     }
                     var list = qs.map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; })
                         .concat([{ kind: "seller", label: "Tu negocio" }, { kind: "plans", label: "Tu plan" }, { kind: "email", label: "Tu correo" },
-                            { kind: "legal", label: "Contrato" }, { kind: "billing", label: "Facturación" }]);
+                            { kind: "billing", label: "Facturación" }]);
                     // Una solicitud que salió por correo (respaldo sin Hub) no tiene cobro: el asesor lo gestiona.
                     if (!state.fallback && !mem.offline && (!planIsFree() || state.status === "PENDING_PAYMENT")) list.push({ kind: "pay", label: "Pago" });
                     return list;
@@ -369,7 +369,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         if (s.kind === "plans" && !state.planId) return i;
                         // Sin Hub no hay código que verificar: basta un correo válido (la solicitud sale por correo a soporte).
                         if (s.kind === "email" && !state.signupId && !(mem.offline ? validEmail(state.email) : tokenValid())) return i;
-                        if (s.kind === "legal" && !state.signupId && !consent.accepted) return i;
                         if (s.kind === "billing" && !state.signupId) return i;
                         if (s.kind === "pay" && state.status !== "ACTIVE") return i;
                     }
@@ -413,7 +412,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     else if (s.kind === "seller") renderSeller();
                     else if (s.kind === "plans") renderPlans();
                     else if (s.kind === "email") renderEmail();
-                    else if (s.kind === "legal") renderLegal();
                     else if (s.kind === "billing") renderBilling();
                     else renderPay();
                 }
@@ -582,7 +580,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                                 "<ul>" + (x.highlights || []).map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" +
                                 '<span class="pick">' + (state.planId === x.id ? "Elegido" : "Elegir este plan") + "</span></button>";
                         }).join("") + "</div>" +
-                        '<p class="fine">Precios en dólares más IVA. Pagas en bolívares a la tasa BCV del día.</p>' +
+                        '<p class="fine">Precios en dólares. Pagas en bolívares a la tasa BCV del día.</p>' +
                         '<div class="step-nav">' + backButton() +
                             '<span class="nav-fill nav-total">Plan ' + esc(p.name) + "<b>" + esc(planPrice(p).main + planPrice(p).per) + "</b></span>" +
                             '<button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
@@ -633,8 +631,12 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         '<div class="profile-fields">' + field("fEmail", "Correo", "email", "tu@comercio.com", state.email, 'inputmode="email" autocomplete="email"') + "</div>" +
                         '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
                         '<div class="ts-box" id="tsBox"></div>' + errBox("otpError") +
-                        '<div class="step-nav">' + backButton() + '<button type="button" class="btn btn-blue" id="nextBtn">' + (mem.offline ? "Continuar" : "Enviar código") + '</button></div>';
-                    function update() { $("nextBtn").disabled = !validEmail(state.email) || (needTs && !mem.tsToken); }
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + (mem.offline ? "Continuar" : "Enviar código") + '</button></div>';
+                    function update() {
+                        var okMail = validEmail(state.email);
+                        $("nextBtn").disabled = !okMail || (needTs && !mem.tsToken);
+                        $("missingNote").textContent = !okMail ? "Falta: un correo válido" : needTs && !mem.tsToken ? "Falta: confirmar que eres una persona" : "";
+                    }
                     $("fEmail").addEventListener("input", function () { state.email = this.value.trim(); persist(); update(); });
                     if (needTs) { var cbk = function () {}; cbk.onToken = update; loadTurnstile(cbk); }
                     update();
@@ -664,9 +666,14 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         '<div class="step-intro"><h2>Escribe el código que te enviamos</h2><p>Lo mandamos a <strong>' + esc(state.email) + "</strong>. Vence en 10 minutos. Revisa también la carpeta de spam.</p></div>" +
                         '<div class="profile-fields"><div class="field"><label for="fCode">Código de 6 dígitos</label><input id="fCode" class="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div></div>' +
                         errBox("otpError") +
-                        '<p class="hint"><button type="button" class="edit-profile-link" id="resendBtn">Reenviar el código</button> · <button type="button" class="edit-profile-link" id="changeBtn">Cambiar el correo</button></p>' +
-                        '<div class="step-nav">' + backButton() + '<button type="button" class="btn btn-blue" id="nextBtn" disabled>Verificar</button></div>';
-                    $("fCode").addEventListener("input", function () { this.value = digits(this.value).slice(0, 6); $("nextBtn").disabled = this.value.length !== 6; });
+                        '<p class="hint link-row"><button type="button" class="edit-profile-link" id="resendBtn">Reenviar el código</button><button type="button" class="edit-profile-link" id="changeBtn">Cambiar el correo</button></p>' +
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote">Falta: el código de 6 dígitos</span><button type="button" class="btn btn-blue" id="nextBtn" disabled>Verificar</button></div>';
+                    $("fCode").addEventListener("input", function () {
+                        this.value = digits(this.value).slice(0, 6);
+                        var ok = this.value.length === 6;
+                        $("nextBtn").disabled = !ok;
+                        $("missingNote").textContent = ok ? "" : "Falta: el código de 6 dígitos";
+                    });
                     $("resendBtn").addEventListener("click", function () { mem.otpSent = false; render(); });
                     $("changeBtn").addEventListener("click", function () { mem.otpSent = false; state.email = ""; persist(); render(); });
                     $("backBtn").addEventListener("click", function () { mem.otpSent = false; goTo(state.step - 1); });
@@ -683,34 +690,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                             showErr("otpError", e.status === 429 ? "Demasiados intentos. Pide un código nuevo." : e.status === 0 ? "No pudimos conectar. Intenta de nuevo." : "El código no es correcto o ya venció. Revísalo o pide uno nuevo.");
                         });
                     });
-                }
-
-                // ---------- Contrato (aceptación legal obligatoria) ----------
-                function renderLegal() {
-                    container.innerHTML =
-                        '<div class="step-intro"><h2>Contrato y condiciones</h2><p>Lee los documentos del servicio. Para continuar debes aceptarlos.</p></div>' +
-                        '<ul class="doc-links">' + LEGAL.map(function (d) {
-                            return '<li><span>' + esc(d.title) + '</span><a href="' + esc(d.url) + '" target="_blank" rel="noopener">Leer · versión ' + esc(d.version) + "</a></li>";
-                        }).join("") + "</ul>" +
-                        '<div class="consent">' +
-                            '<label class="check-row"><input type="checkbox" id="fAccept"' + (consent.accepted ? " checked" : "") + '> <span>He leído y acepto los ' + legalLink("terminos") +
-                                " y las " + legalLink("politicas") + ", y he leído la " + legalLink("privacidad") + " de Midaz.</span></label>" +
-                            '<label class="check-row optional"><input type="checkbox" id="fMarketing"' + (consent.marketing ? " checked" : "") + '> <span>Quiero recibir novedades y promociones de Midaz por correo y WhatsApp.</span></label>' +
-                        "</div>" +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
-                    function update() {
-                        $("nextBtn").disabled = !consent.accepted;
-                        $("missingNote").textContent = consent.accepted ? "" : "Falta: aceptar los documentos";
-                    }
-                    $("fAccept").addEventListener("change", function () { consent.accepted = this.checked; update(); });
-                    $("fMarketing").addEventListener("change", function () { consent.marketing = this.checked; });
-                    update();
-                    bindBack();
-                    $("nextBtn").addEventListener("click", function () { if (consent.accepted) goTo(state.step + 1); });
-                }
-                function legalLink(doc) {
-                    var d = LEGAL.filter(function (x) { return x.doc === doc; })[0];
-                    return '<a href="' + esc(d.url) + '" target="_blank" rel="noopener">' + esc(d.title) + "</a>";
                 }
 
                 // ---------- Datos de facturación ----------
@@ -735,11 +714,12 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                             "</div>" +
                         "</div>" +
                         '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
-                        errBox("sendError") +
+                        consentBlock() + errBox("sendError") +
                         '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + billingCta() + "</button></div>";
                     if (!B.email) B.email = state.email;
                     function update() {
                         var m = missingBilling();
+                        if (!consent.accepted) m.push("aceptar los documentos");
                         $("nextBtn").disabled = m.length > 0;
                         $("missingNote").textContent = m.length ? "Falta: " + m.join(", ") : "";
                     }
@@ -747,6 +727,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     Object.keys(map).forEach(function (id) {
                         $(id).addEventListener("input", function () { B[map[id]] = this.value; persist(); update(); });
                     });
+                    $("fAccept").addEventListener("change", function () { consent.accepted = this.checked; update(); });
+                    $("fMarketing").addEventListener("change", function () { consent.marketing = this.checked; });
                     $("fDocType").addEventListener("change", function () { B.docType = this.value; persist(); update(); });
                     $("fDoc").addEventListener("input", function () {
                         // Si pegan el documento completo (J-12345678-9), la letra pasa al selector.
@@ -759,6 +741,18 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     $("nextBtn").addEventListener("click", function () { submitSignup(this); });
                 }
 
+                // Aceptación del contrato: va en los datos de facturación (los 3 documentos con su versión y una sola casilla).
+                function consentBlock() {
+                    return '<h3 class="consent-title">Documentos del servicio</h3>' +
+                        '<ul class="doc-links">' + LEGAL.map(function (d) {
+                            return '<li><span>' + esc(d.title) + '</span><a href="' + esc(d.url) + '" target="_blank" rel="noopener">Leer · versión ' + esc(d.version) + "</a></li>";
+                        }).join("") + "</ul>" +
+                        '<div class="consent">' +
+                            '<label class="check-row"><input type="checkbox" id="fAccept"' + (consent.accepted ? " checked" : "") + '> <span>He leído y acepto estos documentos: ' +
+                                esc(LEGAL.map(function (d) { return d.title; }).join(", ")) + ".</span></label>" +
+                            '<label class="check-row optional"><input type="checkbox" id="fMarketing"' + (consent.marketing ? " checked" : "") + '> <span>Quiero recibir novedades y promociones de Midaz por correo y WhatsApp.</span></label>' +
+                        "</div>";
+                }
                 function billingCta() { return mem.offline ? "Enviar solicitud" : planIsFree() ? "Crear mi cuenta" : "Ir al pago"; }
 
                 function submitSignup(btn) {
@@ -793,7 +787,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 
                 function backupProspect(body, btn) {
                     var p = chosen(), pr = p ? planPrice(p) : { main: "", per: "" };
-                    var cot = p ? [p.name + " " + (state.period === "yearly" ? "anual" : "mensual") + ": " + pr.main + pr.per + " + IVA"] : [];
+                    var cot = p ? [p.name + " " + (state.period === "yearly" ? "anual" : "mensual") + ": " + pr.main + pr.per] : [];
                     fetch("/api/alta", {
                         method: "POST", headers: { "Content-Type": "application/json" },
                         body: JSON.stringify({
@@ -813,10 +807,11 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 
                 // ---------- Pago con BNC ----------
                 var METHODS = {
+                    proof: ["Pago Móvil", "Paga desde tu banco y escribe la referencia"],
+                    c2p: ["Con mi banco (C2P)", "Clave C2P de tu banco"],
                     card: ["Tarjeta", "Crédito, o débito Master / Visa"],
-                    c2p: ["Con mi banco", "Clave C2P de tu banco"],
-                    proof: ["Ya pagué", "Pago Móvil que ya hice"],
                 };
+                var METHOD_ORDER = ["proof", "c2p", "card"];
                 var pay = { method: "", cardKind: "credit", accountType: "principal", idType: "V", holderType: "V", prefix: "0414" };
                 function caracasToday() {
                     return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -836,17 +831,19 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                             state.checkout = r.checkout; persist(); render();
                         }).catch(payExpired);
                     }
-                    var methods = (co.methods || ["proof"]).filter(function (m) { return METHODS[m]; });
+                    var offered = co.methods || ["proof"];
+                    var methods = METHOD_ORDER.filter(function (m) { return offered.indexOf(m) !== -1; });
+                    if (!methods.length) methods = ["proof"];
                     if (!pay.method || methods.indexOf(pay.method) === -1) pay.method = methods[0];
                     var p = chosen();
                     container.innerHTML =
                         '<div class="step-intro"><h2>Paga tu plan</h2><p>Pagas con el BNC. El monto en bolívares sale de la tasa BCV de hoy y no lo escribes tú.</p></div>' +
-                        '<div class="summary-line"><span>' + esc(p ? "Plan " + p.name : "Tu plan") + '<br><small class="hint">' + esc(usd(co.amountUsd) + (co.rate ? " a la tasa " + co.rate : "")) + '</small></span><b>' + esc(bs(co.amountVes)) + "</b></div>" +
+                        paySummary(co, p) +
                         (methods.length > 1 ? '<div class="methods" role="tablist" aria-label="Forma de pago">' + methods.map(function (m) {
                             return '<button type="button" class="method" role="tab" data-method="' + m + '" aria-selected="' + (pay.method === m) + '"><b>' + METHODS[m][0] + "</b><small>" + METHODS[m][1] + "</small></button>";
                         }).join("") + "</div>" : "") +
                         '<div id="payForm"></div>' +
-                        '<label class="check-row" style="margin-top:14px"><input type="checkbox" id="fPayTerms"> <span>Autorizo este cobro y acepto los ' + legalLink("terminos") + ".</span></label>" +
+                        '<label class="check-row" style="margin-top:14px"><input type="checkbox" id="fPayTerms"> <span>Autorizo este cobro.</span></label>' +
                         errBox("payError") +
                         '<div class="step-nav"><span></span><button type="button" class="btn btn-blue" id="nextBtn"></button></div>';
                     container.querySelectorAll("[data-method]").forEach(function (b) {
@@ -856,6 +853,16 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     $("fPayTerms").addEventListener("change", updatePay);
                     $("nextBtn").addEventListener("click", function () { submitPay(this); });
                     updatePay();
+                }
+                // Resumen del cobro: plan y período, precio en USD, tasa BCV y total en bolívares (IVA solo si el Hub lo manda).
+                function paySummary(co, p) {
+                    var rate = co.rate ? (typeof co.rate === "number" ? bs(co.rate) : "Bs. " + co.rate) : "";
+                    var plan = p ? p.name + (Number(p.priceMonthly) ? (state.period === "yearly" ? " anual" : " mensual") : "") : "Tu plan";
+                    var hasTax = co.taxUsd != null && co.taxVes != null && Number(co.taxUsd) > 0;
+                    function row(k, v) { return "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>"; }
+                    return '<dl class="summary">' + row("Plan", plan) + row("Precio", usd(co.amountUsd)) + (rate ? row("Tasa BCV", rate + " por USD") : "") +
+                        (hasTax ? row("IVA", usd(co.taxUsd) + " (" + bs(co.taxVes) + ")") : "") +
+                        '<div class="total"><dt>Total a pagar hoy</dt><dd>' + esc(bs(co.amountVes)) + "</dd></div></dl>";
                 }
                 function payExpired() {
                     container.innerHTML =
@@ -895,7 +902,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         if (pay.method === "proof") {
                             var pm = co.pagoMovil || {};
                             h += '<div class="pay-note"><b>Haz tu Pago Móvil a:</b><br>' +
-                                (pm.bankCode ? "Banco: <strong>" + esc(bankName(pm.bankCode)) + "</strong><br>" : "") +
+                                (pm.bankCode ? "Banco: <strong>" + esc(String(pm.bankCode).padStart(4, "0") + " " + bankName(pm.bankCode)) + "</strong><br>" : "") +
+                                (pm.rif ? "RIF o cédula: <strong>" + esc(pm.rif) + "</strong><br>" : "") +
                                 (pm.phone ? "Teléfono: <strong>" + esc(pm.phone) + "</strong><br>" : "") +
                                 "Monto: <strong>" + esc(bs(co.amountVes)) + "</strong> (debe ser exactamente este)<br>" +
                                 '<span class="hint">Después escribe aquí los datos de tu pago para que el BNC lo confirme.</span></div>';
@@ -926,7 +934,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 }
                 function val(id) { var e = $(id); return e ? e.value : ""; }
                 function payProblem() {
-                    if (!$("fPayTerms").checked) return "Acepta para poder pagar.";
+                    if (!$("fPayTerms").checked) return "Autoriza el cobro para poder pagar.";
                     if (pay.method === "card") {
                         if (val("fNum").length < 13) return "Escribe el número completo de la tarjeta.";
                         var mm = Number(val("fMM"));
