@@ -137,7 +137,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
             (function () {
                 "use strict";
 
-                var STORE_KEY = "midaz-alta-v5";
+                var STORE_KEY = "midaz-alta-v6";
                 var SIM = CONFIG.SIMULATE;
                 var blank = function () {
                     return { step: 0, answers: {}, sellerCode: "", source: "", planId: null, period: "monthly", email: "", token: "", tokenAt: 0,
@@ -269,7 +269,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         return qs.slice(0, at + 1).map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; }).concat([{ kind: "sales", label: "Con ventas" }]);
                     }
                     var list = qs.map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; })
-                        .concat([{ kind: "seller", label: "Tu negocio" }, { kind: "plans", label: "Tu plan" }, { kind: "email", label: "Tu correo" },
+                        .concat([{ kind: "plans", label: "Tu plan" }, { kind: "email", label: "Tu correo" },
                             { kind: "billing", label: "Facturación" }]);
                     // Una solicitud que salió por correo (respaldo sin Hub) no tiene cobro: el asesor lo gestiona.
                     if (!state.fallback && !mem.offline && (!planIsFree() || state.status === "PENDING_PAYMENT")) list.push({ kind: "pay", label: "Pago" });
@@ -354,6 +354,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     if (!B.fiscalAddress || B.fiscalAddress.trim().length < 10) m.push("dirección fiscal");
                     if (!validEmail(B.email)) m.push("correo válido");
                     if (!B.contactName || B.contactName.trim().length < 3) m.push("persona de contacto");
+                    if (!state.source) m.push("cómo nos conociste");
+                    else if (state.source === VENDOR_SOURCE && !/^\d{4}$/.test(state.sellerCode || "")) m.push("código del vendedor");
                     return m;
                 }
                 function tokenValid() { return !!state.token && Date.now() - state.tokenAt < 55 * 60 * 1000; }
@@ -365,7 +367,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         var s = list[i];
                         if (s.kind === "q" && !A[s.q.key]) return i;
                         if (s.kind === "sales") return i;
-                        if (s.kind === "seller" && !(/^\d{4}$/.test(state.sellerCode || "") || (state.source && state.source !== VENDOR_SOURCE))) return i;
                         if (s.kind === "plans" && !state.planId) return i;
                         // Sin Hub no hay código que verificar: basta un correo válido (la solicitud sale por correo a soporte).
                         if (s.kind === "email" && !state.signupId && !(mem.offline ? validEmail(state.email) : tokenValid())) return i;
@@ -409,7 +410,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     var s = list[state.step];
                     if (s.kind === "q") renderQuestion(s.q);
                     else if (s.kind === "sales") renderSales();
-                    else if (s.kind === "seller") renderSeller();
                     else if (s.kind === "plans") renderPlans();
                     else if (s.kind === "email") renderEmail();
                     else if (s.kind === "billing") renderBilling();
@@ -466,57 +466,6 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         mem.salesFromHub = false; mem.plans = null;
                         persist();
                         goTo(Math.max(0, state.step - 1));
-                    });
-                }
-
-                // ¿Cómo nos conociste? Se toca una opción y avanza solo, como las preguntas del negocio. Solo «Un vendedor
-                // de Midaz» pide el código de 4 dígitos (y ahí sí hay «Continuar»). Un código que vino en el enlace (?v=)
-                // deja esa opción marcada con el código escrito.
-                function renderSeller() {
-                    if (/^\d{4}$/.test(state.sellerCode || "") && !state.source) state.source = VENDOR_SOURCE;
-                    var isVendor = state.source === VENDOR_SOURCE;
-                    container.innerHTML =
-                        '<div class="step-intro"><h2>¿Cómo nos conociste?</h2><p>Toca una opción.</p></div>' +
-                        '<div class="opts">' + SOURCES.map(function (s) {
-                            return '<button type="button" class="opt" data-source="' + esc(s) + '" aria-pressed="' + (state.source === s) + '"><b>' + esc(s) + "</b></button>";
-                        }).join("") + "</div>" +
-                        (isVendor
-                            ? '<div class="profile-fields" style="margin-top:18px">' +
-                                field("fSeller", "Código del vendedor (4 dígitos)", "text", "0001", state.sellerCode || "", 'inputmode="numeric" maxlength="4" autocomplete="off"') +
-                              "</div>"
-                            : "") +
-                        '<div class="step-nav">' + backButton() +
-                            (isVendor ? '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button>' : "") +
-                        "</div>";
-                    container.querySelectorAll("[data-source]").forEach(function (b) {
-                        b.addEventListener("click", function () {
-                            state.source = b.dataset.source;
-                            container.querySelectorAll("[data-source]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
-                            mem.plans = null;
-                            if (state.source === VENDOR_SOURCE) { persist(); renderSeller(); var f = $("fSeller"); if (f) f.focus(); return; }
-                            state.sellerCode = "";
-                            persist();
-                            setTimeout(function () { goTo(state.step + 1); }, 220);
-                        });
-                    });
-                    bindBack();
-                    if (!isVendor) return;
-                    function update() {
-                        var okCode = /^\d{4}$/.test(state.sellerCode || "");
-                        $("nextBtn").disabled = !okCode;
-                        $("missingNote").textContent = okCode ? "" : "Falta: el código de 4 dígitos";
-                    }
-                    $("fSeller").addEventListener("input", function () {
-                        this.value = digits(this.value).slice(0, 4);
-                        state.sellerCode = this.value;
-                        persist();
-                        update();
-                    });
-                    update();
-                    $("nextBtn").addEventListener("click", function () {
-                        if (!/^\d{4}$/.test(state.sellerCode || "")) return;
-                        mem.plans = null;
-                        goTo(state.step + 1);
                     });
                 }
 
@@ -694,6 +643,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 
                 // ---------- Datos de facturación ----------
                 function renderBilling() {
+                    // Un código que vino en el enlace (?v=0001) deja marcado «Un vendedor de Midaz».
+                    if (/^\d{4}$/.test(state.sellerCode || "") && !state.source) state.source = VENDOR_SOURCE;
                     container.innerHTML =
                         '<div class="step-intro"><h2>Datos de facturación</h2><p>Con estos datos emitimos tu factura y creamos tu empresa en Midaz.</p></div>' +
                         '<div class="profile-fields">' +
@@ -708,6 +659,14 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                                 field("fPhone", "Teléfono o WhatsApp", "tel", "0414 123 4567", B.phone, 'inputmode="tel" autocomplete="tel"') +
                             "</div>" +
                             '<div class="field"><label for="fAddr">Dirección fiscal</label><textarea id="fAddr" rows="2" placeholder="Calle, edificio, ciudad y estado" autocomplete="street-address">' + esc(B.fiscalAddress) + "</textarea></div>" +
+                            '<div class="two">' +
+                                '<div class="field"><label for="fSource">¿Cómo nos conociste?</label><select id="fSource">' +
+                                    '<option value=""' + (state.source ? "" : " selected") + ">Elige una opción</option>" +
+                                    SOURCES.map(function (o) { return '<option' + (state.source === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") +
+                                "</select></div>" +
+                                '<div class="field" id="sellerBox"' + (state.source === VENDOR_SOURCE ? "" : " hidden") + '><label for="fSeller">Código del vendedor (4 dígitos)</label>' +
+                                    '<input id="fSeller" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0001" value="' + esc(state.sellerCode || "") + '"></div>' +
+                            "</div>" +
                             '<div class="two">' +
                                 field("fBEmail", "Correo de facturación", "email", "tu@comercio.com", B.email || state.email, 'inputmode="email" autocomplete="email"') +
                                 field("fContact", "Persona de contacto", "text", "Nombre y apellido", B.contactName, 'autocomplete="name"') +
@@ -727,6 +686,15 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     Object.keys(map).forEach(function (id) {
                         $(id).addEventListener("input", function () { B[map[id]] = this.value; persist(); update(); });
                     });
+                    $("fSource").addEventListener("change", function () {
+                        state.source = this.value;
+                        var vendor = state.source === VENDOR_SOURCE;
+                        if (!vendor) state.sellerCode = "";
+                        $("sellerBox").hidden = !vendor;
+                        persist(); update();
+                        if (vendor) $("fSeller").focus();
+                    });
+                    $("fSeller").addEventListener("input", function () { this.value = digits(this.value).slice(0, 4); state.sellerCode = this.value; persist(); update(); });
                     $("fAccept").addEventListener("change", function () { consent.accepted = this.checked; update(); });
                     $("fMarketing").addEventListener("change", function () { consent.marketing = this.checked; });
                     $("fDocType").addEventListener("change", function () { B.docType = this.value; persist(); update(); });
