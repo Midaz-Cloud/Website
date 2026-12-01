@@ -197,33 +197,38 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         }, function () { throw HubError(0, "NETWORK", "sin conexión"); });
                 }
 
-                // Simulación del Hub para ver el flujo completo sin servidor (PUBLIC_SIGNUP_SIMULATE=1).
+                // El Hub no responde (sin PUBLIC_HUB_URL, caído o sin red): el flujo sigue con el catálogo propio y la
+                // solicitud llega a soporte por correo (api/alta.js). Un 4xx no es caída: ese sí se muestra.
+                function hubDown(e) { return !e || !e.status || e.status >= 500; }
+
+                // Catálogo comercial (catalogo.midazlatam.com, REF + IVA): lo usan la simulación y el respaldo sin Hub.
                 var SIM_PLANS = [
                     { code: "arranca", name: "Arranca", m: 0, y: 0, hl: ["1 sucursal y 1 caja", "Hasta 200 productos", "Factura fiscal digital"] },
                     { code: "mi-negocio", name: "Mi Negocio", m: 15, y: 150, hl: ["1 sucursal y 2 cajas", "Productos ilimitados", "Clientes y fiado", "Soporte por WhatsApp"] },
                     { code: "crece", name: "Crece", m: 35, y: 350, hl: ["Hasta 3 sucursales", "Cajas ilimitadas", "Compras y proveedores", "Tesorería: caja y bancos"] },
                     { code: "empresa", name: "Empresa", m: 65, y: 650, hl: ["Sucursales ilimitadas", "Contabilidad y nómina", "Auditoría", "Acceso para tu contador"] },
                 ];
+                // Misma regla que el Hub (signup-plans.ts): el peldaño más alto que pida el perfil y, a su lado, uno abajo y uno arriba.
+                function catalogOffer(q, prefix) {
+                    var br = q.get("branches"), reg = Number(q.get("registers") || 1), vol = q.get("productsVolume"), bt = q.get("businessType");
+                    if (br === "chain") return { plans: [], contactSales: true };
+                    var t = 0;
+                    if (bt === "retail_food" || bt === "food_service" || br === "2-3" || reg >= 3) t = 2;
+                    else if (reg === 2 || vol === "200to5000" || vol === "gt5000") t = 1;
+                    if (br === "4+") t = 3;
+                    var lo = Math.max(br === "4+" ? 1 : 0, Math.min(t - 1, SIM_PLANS.length - 3)), idx = [lo, lo + 1, lo + 2];
+                    if (t === 0) idx = [0, 1, 2];
+                    return { plans: idx.map(function (i) {
+                        var s = SIM_PLANS[i];
+                        return { id: prefix + s.code, code: s.code, name: s.name, priceMonthly: s.m, priceYearly: s.y, currency: "USD", highlights: s.hl, role: i < t ? "base" : i === t ? "recommended" : "upper" };
+                    }) };
+                }
                 function simHub(method, path, body) {
                     return new Promise(function (resolve, reject) {
                         setTimeout(function () {
                             var u = new URL(path, "http://sim");
                             var p = u.pathname;
-                            if (method === "GET" && p === "/public/signup/plans") {
-                                var q = u.searchParams, br = q.get("branches"), reg = Number(q.get("registers") || 1), vol = q.get("productsVolume"), bt = q.get("businessType");
-                                if (br === "chain") return resolve({ plans: [], contactSales: true });
-                                var t = 0;
-                                if (br === "2-3" || reg >= 3 || vol === "200to5000" || bt === "retail_food" || bt === "food_service") t = 2;
-                                else if (reg === 2 || vol === "gt5000") t = 1;
-                                if (br === "4+") t = 3;
-                                if (t === 0 && vol !== "lt200" && vol !== "none") t = 1;
-                                var lo = Math.max(br === "4+" ? 1 : 0, Math.min(t - 1, SIM_PLANS.length - 3)), idx = [lo, lo + 1, lo + 2];
-                                if (t === 0) idx = [0, 1, 2];
-                                return resolve({ plans: idx.map(function (i) {
-                                    var s = SIM_PLANS[i];
-                                    return { id: "sim-" + s.code, code: s.code, name: s.name, priceMonthly: s.m, priceYearly: s.y, currency: "USD", highlights: s.hl, role: i < t ? "base" : i === t ? "recommended" : "upper" };
-                                }) });
-                            }
+                            if (method === "GET" && p === "/public/signup/plans") return resolve(catalogOffer(u.searchParams, "sim-"));
                             if (method === "POST" && p === "/public/signup/otp") return resolve(null);
                             if (method === "POST" && p === "/public/signup/otp/verify") {
                                 if (body.code !== "123456") return reject(HubError(400, "OTP_INVALID", ""));
@@ -263,7 +268,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     var list = qs.map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; })
                         .concat([{ kind: "seller", label: "Tu negocio" }, { kind: "plans", label: "Tu plan" }, { kind: "email", label: "Tu correo" },
                             { kind: "legal", label: "Contrato" }, { kind: "billing", label: "Facturación" }]);
-                    if (!planIsFree() || state.status === "PENDING_PAYMENT") list.push({ kind: "pay", label: "Pago" });
+                    // Una solicitud que salió por correo (respaldo sin Hub) no tiene cobro: el asesor lo gestiona.
+                    if (!state.fallback && !mem.offline && (!planIsFree() || state.status === "PENDING_PAYMENT")) list.push({ kind: "pay", label: "Pago" });
                     return list;
                 }
                 function optionLabel(q, v) { var o = q.options.filter(function (x) { return x[0] === v; })[0]; return o ? o[1] : v; }
@@ -358,7 +364,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         if (s.kind === "sales") return i;
                         if (s.kind === "seller" && !(state.sellerCode || state.source)) return i;
                         if (s.kind === "plans" && !state.planId) return i;
-                        if (s.kind === "email" && !state.signupId && !tokenValid()) return i;
+                        // Sin Hub no hay código que verificar: basta un correo válido (la solicitud sale por correo a soporte).
+                        if (s.kind === "email" && !state.signupId && !(mem.offline ? validEmail(state.email) : tokenValid())) return i;
                         if (s.kind === "legal" && !state.signupId && !consent.accepted) return i;
                         if (s.kind === "billing" && !state.signupId) return i;
                         if (s.kind === "pay" && state.status !== "ACTIVE") return i;
@@ -511,7 +518,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     var key = plansQuery();
                     if (mem.plans && mem.plansKey === key) return paintPlans();
                     container.innerHTML = '<p class="loading" role="status">Buscando el plan para tu negocio…</p>';
-                    hub("GET", "/public/signup/plans" + key).then(function (res) {
+                    function usePlans(res) {
                         if (res && res.contactSales) { mem.salesFromHub = true; A.branches = "chain"; persist(); return render(); }
                         var list = ((res && res.plans) || []).slice(0, 3);
                         if (!list.length) throw HubError(0, "EMPTY", "sin planes");
@@ -522,6 +529,15 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         if (!list.some(function (p) { return p.id === state.planId; })) state.planId = rec.id;
                         persist();
                         paintPlans();
+                    }
+                    hub("GET", "/public/signup/plans" + key).then(function (res) {
+                        mem.offline = false;
+                        usePlans(res);
+                    }, function (e) {
+                        if (!hubDown(e)) throw e;
+                        // Sin Hub: catálogo propio; el alta saldrá por correo a soporte.
+                        mem.offline = true;
+                        usePlans(catalogOffer(new URLSearchParams(key.slice(1)), "cat-"));
                     }).catch(function () {
                         container.innerHTML =
                             '<div class="step-intro"><h2>No pudimos cargar los planes</h2><p>Revisa tu conexión e intenta de nuevo. Si sigue igual, escríbenos por <a class="link" href="' + esc(CONFIG.WHATSAPP_URL) + '" target="_blank" rel="noopener">WhatsApp</a>.</p></div>' +
@@ -596,13 +612,15 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     if (!mem.otpSent) renderEmailStep(); else renderCodeStep();
                 }
                 function renderEmailStep() {
-                    var needTs = !SIM && !!CONFIG.TURNSTILE_KEY;
+                    var needTs = !SIM && !mem.offline && !!CONFIG.TURNSTILE_KEY;
                     container.innerHTML =
-                        '<div class="step-intro"><h2>¿A qué correo te enviamos el acceso?</h2><p>Te mandamos un código de 6 dígitos para confirmar que el correo es tuyo. Ahí mismo recibirás tus credenciales al terminar.</p></div>' +
+                        (mem.offline
+                            ? '<div class="step-intro"><h2>¿A qué correo te escribimos?</h2><p>Ahí te contactamos para activar tu plan y te llegarán tus credenciales.</p></div>'
+                            : '<div class="step-intro"><h2>¿A qué correo te enviamos el acceso?</h2><p>Te mandamos un código de 6 dígitos para confirmar que el correo es tuyo. Ahí mismo recibirás tus credenciales al terminar.</p></div>') +
                         '<div class="profile-fields">' + field("fEmail", "Correo", "email", "tu@comercio.com", state.email, 'inputmode="email" autocomplete="email"') + "</div>" +
                         '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
                         '<div class="ts-box" id="tsBox"></div>' + errBox("otpError") +
-                        '<div class="step-nav">' + backButton() + '<button type="button" class="btn btn-blue" id="nextBtn">Enviar código</button></div>';
+                        '<div class="step-nav">' + backButton() + '<button type="button" class="btn btn-blue" id="nextBtn">' + (mem.offline ? "Continuar" : "Enviar código") + '</button></div>';
                     function update() { $("nextBtn").disabled = !validEmail(state.email) || (needTs && !mem.tsToken); }
                     $("fEmail").addEventListener("input", function () { state.email = this.value.trim(); persist(); update(); });
                     if (needTs) { var cbk = function () {}; cbk.onToken = update; loadTurnstile(cbk); }
@@ -613,9 +631,12 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         if (btn.disabled) return;
                         if ($("website").value) return;
                         btn.disabled = true; btn.textContent = "Enviando…"; showErr("otpError", "");
+                        // Sin Hub no hay quien mande el código: se sigue sin él y un asesor confirma el correo al contactar.
+                        if (mem.offline) { state.token = ""; persist(); return goTo(state.step + 1); }
                         hub("POST", "/public/signup/otp", { email: state.email, turnstileToken: mem.tsToken || "" }).then(function () {
                             mem.otpSent = true; state.token = ""; persist(); render();
                         }).catch(function (e) {
+                            if (hubDown(e)) { mem.offline = true; state.token = ""; persist(); return goTo(state.step + 1); }
                             btn.textContent = "Enviar código";
                             showErr("otpError", e.status === 429 ? "Pediste demasiados códigos. Espera unos minutos e intenta de nuevo." :
                                 e.status === 400 || e.status === 403 ? "No pudimos validar que eres una persona. Recarga la página e intenta de nuevo." :
@@ -702,7 +723,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         "</div>" +
                         '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
                         errBox("sendError") +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + (planIsFree() ? "Crear mi cuenta" : "Ir al pago") + "</button></div>";
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + billingCta() + "</button></div>";
                     if (!B.email) B.email = state.email;
                     function update() {
                         var m = missingBilling();
@@ -725,6 +746,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     $("nextBtn").addEventListener("click", function () { submitSignup(this); });
                 }
 
+                function billingCta() { return mem.offline ? "Enviar solicitud" : planIsFree() ? "Crear mi cuenta" : "Ir al pago"; }
+
                 function submitSignup(btn) {
                     if (missingBilling().length || btn.disabled) return;
                     btn.disabled = true; btn.textContent = "Enviando…"; showErr("sendError", "");
@@ -733,12 +756,13 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         billing: { legalName: B.legalName.trim(), rif: docText(), phone: B.phone.trim(), fiscalAddress: B.fiscalAddress.trim(), email: B.email.trim(), contactName: B.contactName.trim() },
                         legal: { accepted: true, documents: LEGAL.map(function (d) { return { doc: d.doc, version: d.version }; }), marketing: consent.marketing },
                     };
+                    if (mem.offline) return backupProspect(body, btn);
                     hub("POST", "/public/signup", body).then(function (res) {
                         state.signupId = res.signupId; state.status = res.status; state.checkout = res.checkout || null;
                         persist();
                         goTo(state.step + 1);
                     }).catch(function (e) {
-                        btn.disabled = false; btn.textContent = planIsFree() ? "Crear mi cuenta" : "Ir al pago";
+                        btn.disabled = false; btn.textContent = billingCta();
                         if (e.status === 409 || e.code === "RIF_ALREADY_REGISTERED") {
                             return showErr("sendError", "Ya hay una empresa registrada con ese RIF. Si es la tuya, escríbenos por WhatsApp y te ayudamos a entrar.");
                         }
