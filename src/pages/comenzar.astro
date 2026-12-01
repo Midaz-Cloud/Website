@@ -118,7 +118,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                 </div>
                 <a class="rail-help" href={CONTACT.whatsappUrl} target="_blank" rel="noopener">
                     <img src="/landing/icons/call.svg" alt="" width="22" height="22" />
-                    <span><b>¿Prefieres hablar con alguien?</b>WhatsApp {CONTACT.whatsappText}, {CONTACT.hours.toLowerCase()}. O escribe a {SUPPORT_EMAIL}.</span>
+                    <span><b>¿Prefieres hablar con alguien?</b>WhatsApp {CONTACT.whatsappText}, {CONTACT.hours.toLowerCase().replace(/\.$/, "")}. O escribe a {SUPPORT_EMAIL}.</span>
                 </a>
             </aside>
 
@@ -176,6 +176,9 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         persist();
                     } catch (e) {}
                 })();
+
+                // Opción de «¿Cómo nos conociste?» que pide el código del vendedor.
+                var VENDOR_SOURCE = "Un vendedor de Midaz";
 
                 // ---------- Hub ----------
                 function HubError(status, code, message) { var e = new Error(message || String(status)); e.status = status; e.code = code || ""; return e; }
@@ -362,7 +365,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         var s = list[i];
                         if (s.kind === "q" && !A[s.q.key]) return i;
                         if (s.kind === "sales") return i;
-                        if (s.kind === "seller" && !(state.sellerCode || state.source)) return i;
+                        if (s.kind === "seller" && !(/^\d{4}$/.test(state.sellerCode || "") || (state.source && state.source !== VENDOR_SOURCE))) return i;
                         if (s.kind === "plans" && !state.planId) return i;
                         // Sin Hub no hay código que verificar: basta un correo válido (la solicitud sale por correo a soporte).
                         if (s.kind === "email" && !state.signupId && !(mem.offline ? validEmail(state.email) : tokenValid())) return i;
@@ -468,22 +471,42 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     });
                 }
 
+                // ¿Cómo nos conociste? Se toca una opción y avanza solo, como las preguntas del negocio. Solo «Un vendedor
+                // de Midaz» pide el código de 4 dígitos (y ahí sí hay «Continuar»). Un código que vino en el enlace (?v=)
+                // deja esa opción marcada con el código escrito.
                 function renderSeller() {
-                    var code = state.sellerCode || "";
+                    if (/^\d{4}$/.test(state.sellerCode || "") && !state.source) state.source = VENDOR_SOURCE;
+                    var isVendor = state.source === VENDOR_SOURCE;
                     container.innerHTML =
-                        '<div class="step-intro"><h2>¿Tienes un código de vendedor?</h2><p>Si alguien de Midaz te atendió, escribe su código de 4 dígitos. Si no, cuéntanos cómo nos conociste.</p></div>' +
-                        '<div class="profile-fields">' +
-                            field("fSeller", "Código de vendedor (opcional)", "text", "0001", code, 'inputmode="numeric" maxlength="4" autocomplete="off"') +
-                            '<div class="field" id="sourceBox"' + (/^\d{4}$/.test(code) ? " hidden" : "") + '><span class="lbl">¿Cómo nos conociste?</span><div class="chips">' +
-                                SOURCES.map(function (s) { return '<button type="button" class="chip" data-source="' + esc(s) + '" aria-pressed="' + (state.source === s) + '">' + esc(s) + "</button>"; }).join("") +
-                            "</div></div>" +
-                        "</div>" +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
-                    function ok() { return /^\d{4}$/.test(state.sellerCode || "") || !!state.source; }
+                        '<div class="step-intro"><h2>¿Cómo nos conociste?</h2><p>Toca una opción.</p></div>' +
+                        '<div class="opts">' + SOURCES.map(function (s) {
+                            return '<button type="button" class="opt" data-source="' + esc(s) + '" aria-pressed="' + (state.source === s) + '"><b>' + esc(s) + "</b></button>";
+                        }).join("") + "</div>" +
+                        (isVendor
+                            ? '<div class="profile-fields" style="margin-top:18px">' +
+                                field("fSeller", "Código del vendedor (4 dígitos)", "text", "0001", state.sellerCode || "", 'inputmode="numeric" maxlength="4" autocomplete="off"') +
+                              "</div>"
+                            : "") +
+                        '<div class="step-nav">' + backButton() +
+                            (isVendor ? '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">Continuar</button>' : "") +
+                        "</div>";
+                    container.querySelectorAll("[data-source]").forEach(function (b) {
+                        b.addEventListener("click", function () {
+                            state.source = b.dataset.source;
+                            container.querySelectorAll("[data-source]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
+                            mem.plans = null;
+                            if (state.source === VENDOR_SOURCE) { persist(); renderSeller(); var f = $("fSeller"); if (f) f.focus(); return; }
+                            state.sellerCode = "";
+                            persist();
+                            setTimeout(function () { goTo(state.step + 1); }, 220);
+                        });
+                    });
+                    bindBack();
+                    if (!isVendor) return;
                     function update() {
-                        $("nextBtn").disabled = !ok();
-                        $("missingNote").textContent = ok() ? "" : "Falta: el código o cómo nos conociste";
-                        $("sourceBox").hidden = /^\d{4}$/.test(state.sellerCode || "");
+                        var okCode = /^\d{4}$/.test(state.sellerCode || "");
+                        $("nextBtn").disabled = !okCode;
+                        $("missingNote").textContent = okCode ? "" : "Falta: el código de 4 dígitos";
                     }
                     $("fSeller").addEventListener("input", function () {
                         this.value = digits(this.value).slice(0, 4);
@@ -491,19 +514,9 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                         persist();
                         update();
                     });
-                    container.querySelectorAll("[data-source]").forEach(function (b) {
-                        b.addEventListener("click", function () {
-                            state.source = b.dataset.source;
-                            container.querySelectorAll("[data-source]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
-                            persist();
-                            update();
-                        });
-                    });
                     update();
-                    bindBack();
                     $("nextBtn").addEventListener("click", function () {
-                        // Un código a medias no cuenta: se limpia y se usa «cómo nos conociste».
-                        if (!/^\d{4}$/.test(state.sellerCode || "")) state.sellerCode = "";
+                        if (!/^\d{4}$/.test(state.sellerCode || "")) return;
                         mem.plans = null;
                         goTo(state.step + 1);
                     });
