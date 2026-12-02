@@ -20,7 +20,8 @@ const env = import.meta.env;
 const HUB_URL = String(env.PUBLIC_HUB_URL || "").replace(/\/+$/, "");
 const ERP_URL = String(env.PUBLIC_ERP_URL || "https://web.midazlatam.com");
 const TURNSTILE_KEY = String(env.PUBLIC_TURNSTILE_SITE_KEY || "");
-const SIMULATE = ["1", "true"].includes(String(env.PUBLIC_SIGNUP_SIMULATE || "").toLowerCase());
+// Con un Hub configurado manda el Hub real: la simulación solo sirve para ver el flujo sin servidor.
+const SIMULATE = !HUB_URL && ["1", "true"].includes(String(env.PUBLIC_SIGNUP_SIMULATE || "").toLowerCase());
 const WHATSAPP_URL = CONTACT.whatsappUrl;
 
 // Preguntas de solo tocar de la Fase 1. "only" limita una pregunta a ciertos tipos de negocio.
