@@ -173,13 +173,14 @@
 @media (max-width: 560px) { .two, .grid-two { grid-template-columns: minmax(0, 1fr); } }
 .doc { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; }
 .phone { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px; }
-input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="number"], input[type="password"], select, textarea {
+/* Solo dentro del alta (main.alta): sin alcance pintaba de blanco el campo de correo del pie azul. */
+:where(.alta) :is(input[type="text"], input[type="email"], input[type="tel"], input[type="date"], input[type="number"], input[type="password"], select, textarea) {
     width: 100%; min-height: 48px; border: 1.5px solid var(--slate-line); border-radius: 12px; background: var(--surface);
     color: var(--text); padding: 11px 14px; font: 16px/1.3 Poppins, sans-serif; transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
-input:hover, select:hover { border-color: rgba(0, 75, 224, 0.35); }
-input:focus, select:focus, textarea:focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px rgba(0, 75, 224, 0.12); }
-input::placeholder { color: #a3adbf; }
+:where(.alta) :is(input, select):hover { border-color: rgba(0, 75, 224, 0.35); }
+:where(.alta) :is(input, select, textarea):focus { outline: none; border-color: var(--blue); box-shadow: 0 0 0 4px rgba(0, 75, 224, 0.12); }
+:where(.alta) input::placeholder { color: #a3adbf; }
 .otp { letter-spacing: 0.45em; font-size: 24px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .chip {
