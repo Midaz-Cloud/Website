@@ -394,15 +394,23 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     $("wrap").scrollIntoView({ block: "start" });
                 }
 
+                // Puntos y «Paso N de M»: también se repintan al elegir plan, porque un plan gratis no tiene paso de pago
+                // y el total cambiaba de 8 a 7 recién en el paso siguiente (E2E 02-12).
+                function paintProgress() {
+                    var list = steps();
+                    var done = state.step >= list.length;
+                    $("stepDots").innerHTML = list.map(function (_, i) {
+                        return '<span class="dot' + (i < state.step || done ? " done" : i === state.step ? " current" : "") + '"></span>';
+                    }).join("");
+                    $("stepLabel").textContent = done ? "Listo" : "Paso " + (state.step + 1) + " de " + list.length + " · " + list[state.step].label;
+                }
+
                 function render() {
                     var list = steps();
                     state.step = Math.min(state.step, firstOpen());
                     var done = state.step >= list.length;
                     $("wrap").classList.toggle("wide", !done && list[state.step].kind === "plans");
-                    $("stepDots").innerHTML = list.map(function (_, i) {
-                        return '<span class="dot' + (i < state.step || done ? " done" : i === state.step ? " current" : "") + '"></span>';
-                    }).join("");
-                    $("stepLabel").textContent = done ? "Listo" : "Paso " + (state.step + 1) + " de " + list.length + " · " + list[state.step].label;
+                    paintProgress();
                     // Riel de la izquierda: en qué fase va (negocio, plan, contrato y pago, credenciales).
                     var lbl = done ? "" : list[state.step].label;
                     var phase = done ? 3 : lbl === "Tu negocio" || lbl === "Con ventas" ? 0 : lbl === "Tu plan" ? 1 : 2;
@@ -514,6 +522,7 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                     var hasYearly = list.every(function (x) { return Number(x.priceMonthly) === 0 || (x.priceYearly !== null && x.priceYearly !== undefined); });
                     if (!hasYearly) state.period = "monthly";
                     state.planName = p.name; state.free = planIsFree();
+                    paintProgress();
                     container.innerHTML =
                         '<div class="step-intro"><h2>Este es el plan para tu negocio</h2><p>Lo elegimos con tus respuestas. Si prefieres otro, tócalo. Sin permanencia: cambias de plan cuando tu negocio lo pida.</p></div>' +
                         (hasYearly ? '<div class="period" role="group" aria-label="Forma de pago">' +
