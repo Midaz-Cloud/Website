@@ -1,69 +1,30 @@
 ---
-// Probar Midaz: preguntas de solo tocar sobre el negocio, plan recomendado con su cotización y datos de contacto.
-// La solicitud llega sola a soporte por correo (api/alta.js) y un asesor contacta al cliente para la demo o el alta.
-// Planes y precios salen del catálogo comercial (catalogo.midazlatam.com): si cambian allá, se actualizan aquí en PLANS.
-// Por ahora el formulario no ofrece complementos ni equipos (Fila Cero, Citas, Midaz Pay, Kiosko Atlas).
+// Adquiere Midaz: alta autogestionada.
+// Fase 1: cuatro preguntas del negocio y el código de vendedor. Los planes salen del Hub (GET /public/signup/plans).
+// Fase 2: correo con código, aceptación legal, datos de facturación y pago con BNC (tarjeta, C2P o comprobante).
+// Las llamadas van al Hub (PUBLIC_HUB_URL). Con PUBLIC_SIGNUP_SIMULATE=1 se simula todo en el navegador para ver el flujo.
+// Si el Hub falla al crear el alta, la solicitud queda como prospecto por correo (api/alta.js).
 import "../styles/onboarding.css";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import Navbar from "../components/landing/Navbar.astro";
+import LandingFooter from "../components/landing/LandingFooter.astro";
 import { acceptedDocuments } from "../data/legal.mjs";
 import { CONTACT } from "../data/contacto.mjs";
 
 // Canal oficial (Términos y Condiciones, cláusula 1.3).
 const SUPPORT_EMAIL = CONTACT.email;
-// Documentos que el cliente acepta al enviar: versión vigente de cada uno, con su URL fija.
+// Documentos que el cliente acepta: versión vigente de cada uno, con su URL fija.
 const LEGAL = acceptedDocuments().map(({ doc, title, version, url }) => ({ doc, title, version, url }));
 
-// Planes del ERP web, del más chico al más grande: el orden es el nivel (tier) que usa la recomendación.
-// Precios en REF + IVA; monthly/annual en null = a medida.
-const PLANS = [
-    {
-        id: "arranca",
-        name: "Arranca",
-        monthly: 0,
-        annual: 0,
-        description: "Empieza gratis y paga solo si subes de plan",
-        limits: "1 sucursal · 1 caja · 1 usuario · hasta 200 productos",
-        features: ["Ventas y factura fiscal digital", "Inventario básico", "Impuestos, tasas e indicadores", "Guías y videos paso a paso"],
-    },
-    {
-        id: "mi-negocio",
-        name: "Mi Negocio",
-        monthly: 15,
-        annual: 150,
-        description: "Para un local con una o dos cajas",
-        limits: "1 sucursal · 2 cajas · 3 usuarios · productos ilimitados",
-        features: ["Todo lo de Arranca", "Clientes y cuentas por cobrar (el fiado)", "Soporte por WhatsApp de lunes a viernes"],
-    },
-    {
-        id: "crece",
-        name: "Crece",
-        monthly: 35,
-        annual: 350,
-        description: "Para crecer hasta 3 sucursales",
-        limits: "Hasta 3 sucursales · cajas ilimitadas · 10 usuarios",
-        features: ["Todo lo de Mi Negocio", "Compras y proveedores", "Tesorería: control de caja y bancos", "Puedes sumar Citas y Fila Cero"],
-    },
-    {
-        id: "empresa",
-        name: "Empresa",
-        monthly: 65,
-        annual: 650,
-        description: "Para varias sucursales",
-        limits: "Sucursales y cajas ilimitadas · 25 usuarios",
-        features: ["Todo lo de Crece", "Contabilidad y nómina", "Auditoría", "Acceso para tu contador"],
-    },
-    {
-        id: "cadena",
-        name: "Cadena",
-        monthly: null,
-        annual: null,
-        description: "Para cadenas y franquicias",
-        limits: "Sucursales, cajas y usuarios ilimitados",
-        features: ["Todo lo de Empresa", "Citas y Fila Cero incluidos", "Hermez, asistente con IA", "Soporte preferencial con SLA"],
-    },
-];
+const env = import.meta.env;
+const HUB_URL = String(env.PUBLIC_HUB_URL || "").replace(/\/+$/, "");
+const ERP_URL = String(env.PUBLIC_ERP_URL || "https://web.midazlatam.com");
+const TURNSTILE_KEY = String(env.PUBLIC_TURNSTILE_SITE_KEY || "");
+// Con un Hub configurado manda el Hub real: la simulación solo sirve para ver el flujo sin servidor.
+const SIMULATE = !HUB_URL && ["1", "true"].includes(String(env.PUBLIC_SIGNUP_SIMULATE || "").toLowerCase());
+const WHATSAPP_URL = CONTACT.whatsappUrl;
 
-// Preguntas de solo tocar para conocer el negocio y recomendar el plan.
-// "only" limita una pregunta a ciertos tipos de negocio; "short" es la etiqueta en el correo a soporte.
+// Preguntas de solo tocar de la Fase 1. "only" limita una pregunta a ciertos tipos de negocio.
 const QUESTIONS = [
     {
         key: "type",
@@ -71,37 +32,12 @@ const QUESTIONS = [
         title: "¿Qué tipo de negocio tienes?",
         options: [
             ["retail", "Tienda o comercio", "Ropa, víveres, ferretería, tecnología…"],
-            ["food", "Restaurante o comida", "Restaurante, cafetería, comida rápida"],
+            ["restaurant", "Restaurante con mesas", "Atiendes en mesas, con comandas a cocina"],
+            ["food", "Comida rápida o para llevar", "Cafetería, mostrador, delivery"],
             ["pharmacy", "Farmacia"],
             ["services", "Servicios o clínica", "Consultorio, clínica, taller, peluquería…"],
             ["wholesale", "Mayorista o distribuidora", "Vendes a otros negocios"],
             ["other", "Otro"],
-        ],
-    },
-    {
-        key: "retailKind",
-        only: ["retail"],
-        short: "Vende",
-        title: "¿Qué vendes principalmente?",
-        options: [
-            ["clothes", "Ropa y calzado"],
-            ["grocery", "Víveres o abasto"],
-            ["hardware", "Ferretería"],
-            ["tech", "Tecnología"],
-            ["beauty", "Belleza y cuidado personal"],
-            ["other", "Otra cosa"],
-        ],
-    },
-    {
-        key: "foodService",
-        only: ["food"],
-        short: "Atención",
-        title: "¿Cómo atiendes a tus clientes?",
-        options: [
-            ["tables", "En mesas"],
-            ["counter", "En mostrador o para llevar"],
-            ["delivery", "Sobre todo delivery"],
-            ["mixed", "De todo un poco"],
         ],
     },
     {
@@ -123,200 +59,99 @@ const QUESTIONS = [
         options: [["1", "Una"], ["2", "Dos"], ["3+", "3 o más"]],
     },
     {
-        key: "users",
-        short: "Usuarios",
-        title: "¿Cuántas personas usarán Midaz?",
-        hint: "Cajeros, administración y dueños, en todas tus sucursales.",
-        options: [["1", "Solo yo"], ["2-3", "2 o 3"], ["4-10", "De 4 a 10"], ["11-25", "De 11 a 25"], ["25+", "Más de 25"]],
-    },
-    {
         key: "products",
-        only: ["retail", "food", "pharmacy", "wholesale", "other"],
+        only: ["retail", "restaurant", "food", "pharmacy", "wholesale", "other"],
         short: "Productos",
         title: "¿Cuántos productos manejas?",
         options: [["<200", "Menos de 200"], ["200-5000", "De 200 a 5.000"], ["5000+", "Más de 5.000"]],
     },
-    {
-        key: "invoicing",
-        short: "Facturación",
-        title: "¿Cómo facturas hoy?",
-        hint: "Desde el 19 de abril de 2027 ya no se podrá facturar en forma libre (Providencia SNAT/2026/00093). Midaz emite tu factura fiscal con imprenta digital autorizada (HKA y Unidigital).",
-        options: [
-            ["fiscal", "Con máquina fiscal"],
-            ["digital", "Con factura digital"],
-            ["free", "En forma libre", "Talonario de imprenta"],
-            ["none", "Todavía no facturo"],
-        ],
-    },
-    {
-        key: "system",
-        short: "Sistema actual",
-        title: "¿Qué sistema usas hoy?",
-        hint: "Te ayudamos a pasar tus datos a Midaz sin perderlos, también desde Excel.",
-        options: [
-            ["saint", "Saint"],
-            ["profit", "Profit"],
-            ["galac", "Gálac"],
-            ["valery", "Valery"],
-            ["other", "Otro sistema"],
-            ["none", "Ninguno", "Excel, cuaderno o estoy empezando"],
-        ],
-    },
-    {
-        key: "goals",
-        multi: true,
-        short: "Quiere resolver",
-        title: "¿Qué quieres resolver primero?",
-        hint: "Puedes tocar varias.",
-        options: [
-            ["billing", "Facturar más rápido"],
-            ["stock", "Controlar el inventario"],
-            ["credit", "Fiado y cuentas por cobrar"],
-            ["purchases", "Compras y proveedores"],
-            ["treasury", "Caja y bancos"],
-            ["accounting", "Contabilidad y nómina"],
-            ["branches", "Ver todas mis sucursales"],
-            ["reports", "Reportes y cierres de caja"],
-        ],
-    },
 ];
+
+// ¿Cómo nos conociste? (cuando no hay código de vendedor)
+const SOURCES = ["Redes sociales", "Recomendación de un conocido", "Un vendedor de Midaz", "Búsqueda en Google", "Evento o feria", "Otro"];
 
 // Mismos tipos de documento que el cotizador del catálogo.
 const DOC_TYPES = ["J", "V", "E", "G", "P", "C"];
+
+// Bancos desde los que se paga con Pago Móvil o C2P (códigos BCV), igual que el pago del plan dentro del ERP.
+const BANKS = [
+    ["0102", "Banco de Venezuela"], ["0104", "Venezolano de Crédito"], ["0105", "Banco Mercantil"], ["0108", "Banco Provincial"],
+    ["0114", "Bancaribe"], ["0115", "Banco Exterior"], ["0128", "Banco Caroní"], ["0134", "Banesco"], ["0137", "Banco Sofitasa"],
+    ["0138", "Banco Plaza"], ["0146", "Bangente"], ["0149", "Banco del Pueblo Soberano"], ["0151", "BFC Banco Fondo Común"],
+    ["0156", "100% Banco"], ["0157", "DelSur Banco"], ["0163", "Banco del Tesoro"], ["0166", "Banco Agrícola de Venezuela"],
+    ["0168", "Bancrecer"], ["0169", "R4 Banco Microfinanciero"], ["0171", "Banco Activo"], ["0172", "Bancamiga"],
+    ["0173", "Banco Internacional de Desarrollo"], ["0174", "Banplus"], ["0175", "Banco Digital de los Trabajadores"],
+    ["0177", "BANFANB"], ["0191", "Banco Nacional de Crédito (BNC)"],
+];
+const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
 ---
 
-<!doctype html>
-<html lang="es">
-    <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-        <meta
-            name="description"
-            content="Prueba Midaz: cuéntanos de tu negocio, te recomendamos un plan con su precio y un asesor te contacta para la demo o para activar tu cuenta."
-        />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <meta name="generator" content={Astro.generator} />
-        <title>Prueba Midaz | Midaz</title>
+<LandingLayout
+    title="Adquiere Midaz | Midaz"
+    description="Adquiere Midaz: cuéntanos de tu negocio, elige tu plan, acepta el contrato, paga y recibe tus credenciales por correo."
+    intro={false}
+>
+    <Navbar home={false} />
+    <main class="alta">
+        <img src="/landing/icons/hero-vector.svg" alt="" aria-hidden="true" width="901" height="863" class="alta-mark" />
+        <section class="alta-head">
+            <h1>Adquiere Midaz<span>.</span></h1>
+            <p class="alta-sub">Elige tu plan y empieza a vender hoy.</p>
+            <p class="alta-lead">Cuéntanos de tu negocio, te recomendamos el plan y al terminar recibes tus credenciales por correo.</p>
+            <ul class="alta-chips">
+                <li><img src="/landing/icons/fast-forward.svg" alt="" width="20" height="20" />Sin permanencia</li>
+                <li><img src="/landing/icons/account-balance-azul.svg" alt="" width="20" height="20" />Pagas en bolívares a la tasa BCV</li>
+                <li><img src="/landing/icons/shield-card-azul.svg" alt="" width="20" height="20" />Tarjeta, C2P o Pago Móvil</li>
+            </ul>
+        </section>
 
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link
-            href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@600;700&family=Funnel+Sans:wght@400;500;600;700&display=swap"
-            rel="stylesheet"
-        />
-        <style is:global>
-            .plans { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-            @media (max-width: 560px) { .plans { grid-template-columns: 1fr; } }
-            .plan {
-                position: relative; text-align: left; font-family: inherit; color: var(--text); cursor: pointer;
-                background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius);
-                padding: 16px; display: flex; flex-direction: column; gap: 6px; transition: 0.15s ease; box-shadow: var(--shadow);
-            }
-            .plan:hover { border-color: var(--blue); }
-            .plan[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
-            .plan .name { font-family: "Funnel Display", serif; font-size: 18px; font-weight: 700; color: var(--heading); padding-right: 96px; }
-            .plan .price { font-size: 26px; font-weight: 700; color: var(--heading); font-variant-numeric: tabular-nums; }
-            .plan .price small { font-size: 13px; font-weight: 600; color: var(--text-dim); }
-            .plan .save { font-size: 12px; font-weight: 700; color: var(--good); }
-            .plan .desc { font-size: 13px; color: var(--text-dim); }
-            .plan .limits { font-size: 12.5px; color: var(--text-faint); }
-            .plan ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
-            .plan li { font-size: 13px; padding-left: 18px; position: relative; }
-            .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--good); font-weight: 700; }
-            .plan .tag { position: absolute; top: 12px; right: 12px; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: var(--amber); color: var(--navy); }
-            .period { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--border); margin-bottom: 14px; }
-            .period button { font-family: inherit; font-size: 13.5px; font-weight: 600; color: var(--text-dim); background: transparent; border: 0; border-radius: 10px; padding: 8px 14px; cursor: pointer; }
-            .period button[aria-pressed="true"] { background: var(--surface); color: var(--heading); box-shadow: var(--shadow); }
-            .period small { font-size: 12px; font-weight: 700; color: var(--good); margin-left: 4px; }
-            .quote { margin-top: 16px; background: var(--surface); border: 1.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; box-shadow: var(--shadow); }
-            .quote h3 { font-size: 16px; margin-bottom: 6px; }
-            .quote .row { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; font-size: 13.5px; padding: 7px 0; border-top: 1px solid var(--border); }
-            .quote .row > :last-child { text-align: right; }
-            .quote .row b { color: var(--heading); font-variant-numeric: tabular-nums; white-space: nowrap; }
-            .quote .row.total { font-size: 15px; font-weight: 700; color: var(--heading); }
-            .quote .row.total b { font-size: 17px; white-space: normal; }
-            .quote .fine { font-size: 12.5px; color: var(--text-faint); margin: 12px 0 0; line-height: 1.5; }
-            .nav-total { display: flex; flex-direction: column; align-items: flex-end; text-align: right; font-size: 12px; color: var(--text-dim); line-height: 1.3; }
-            .nav-total b { font-size: 15px; color: var(--heading); font-variant-numeric: tabular-nums; }
-            .quote .row.total > span { white-space: nowrap; }
-            /* En pantallas angostas, el total y la nota de lo que falta van en su propia fila, sobre los botones. */
-            @media (max-width: 560px) {
-                .step-nav { flex-wrap: wrap; }
-                .step-nav .nav-total, .step-nav .missing-note, .step-nav .err { order: -1; flex-basis: 100%; }
-                .step-nav .nav-total { flex-direction: row; justify-content: space-between; align-items: baseline; gap: 12px; }
-                .step-nav .missing-note:empty { display: none; }
-            }
-            .hint { font-size: 12.5px; color: var(--text-faint); }
-            .hint a, .err a { color: var(--blue); font-weight: 600; }
-            .err { font-size: 13px; color: var(--bad); }
-            .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-            @media (max-width: 560px) { .opts { grid-template-columns: 1fr; } }
-            .opt {
-                text-align: left; font-family: inherit; color: var(--text); cursor: pointer; background: var(--surface);
-                border: 1.5px solid var(--border); border-radius: var(--radius); padding: 16px 18px; min-height: 60px;
-                display: flex; flex-direction: column; justify-content: center; gap: 3px; transition: 0.15s ease; box-shadow: var(--shadow);
-            }
-            .opt b { font-size: 16px; font-weight: 600; color: var(--heading); }
-            .opt small { font-size: 13px; color: var(--text-dim); }
-            .opt:hover { border-color: var(--blue); }
-            .opt[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
-            .opt[aria-pressed="true"] b { color: var(--blue); }
-            .opt.multi { padding-left: 46px; position: relative; }
-            .opt.multi::before {
-                content: ""; position: absolute; left: 16px; top: 50%; width: 18px; height: 18px; margin-top: -9px;
-                border: 1.5px solid var(--border); border-radius: 5px; background: var(--surface);
-            }
-            .opt.multi[aria-pressed="true"]::before { content: "✓"; color: #fff; background: var(--blue); border-color: var(--blue); font-size: 13px; font-weight: 700; line-height: 18px; text-align: center; }
-            .modes { margin-bottom: 20px; }
-            .doc { display: grid; grid-template-columns: 76px 1fr; gap: 8px; }
-            select {
-                width: 100%; border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
-                color: var(--text); padding: 11px 10px; font-size: 14.5px; font-family: inherit;
-            }
-            .consent { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; }
-            .check-row { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--text); cursor: pointer; }
-            .check-row input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--blue); cursor: pointer; }
-            .check-row a { color: var(--blue); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-            .check-row.optional { color: var(--text-dim); font-size: 13.5px; }
-            .done-box { text-align: center; padding: 28px 8px; }
-            .done-box .check { width: 56px; height: 56px; border-radius: 99px; background: var(--good-bg); color: var(--good); font-size: 28px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; margin-bottom: 14px; }
-            .done-box p { color: var(--text-dim); font-size: 14.5px; line-height: 1.55; max-width: 46ch; margin: 10px auto 0; }
-            .done-box .btn { margin-top: 18px; }
-            footer.foot a { color: var(--blue); font-weight: 600; }
-        </style>
-    </head>
-    <body>
-        <div class="wrap">
-            <a class="brand" href="/" aria-label="Midaz, volver al inicio">
-                <img class="logo-light" src="/logo-blue.svg" alt="Midaz" />
-                <img class="logo-dark" src="/logo-white.svg" alt="" aria-hidden="true" />
-            </a>
-            <header class="topbar">
-                <span class="eyebrow">Midaz · Prueba Midaz</span>
-                <h1>Arma tu Midaz</h1>
-            </header>
+        <div class="alta-grid">
+            <aside class="alta-rail" aria-label="Cómo es el alta">
+                <div class="rail-card">
+                    <p class="rail-kicker">Tu alta en Midaz</p>
+                    <p class="rail-title">De la primera pregunta a tu primera venta</p>
+                    <ol class="rail-steps">
+                        <li data-phase><b>Tu negocio</b><span>Cuatro preguntas para saber qué plan te toca.</span></li>
+                        <li data-phase><b>Tu plan</b><span>Hasta tres opciones, con la recomendada adelante.</span></li>
+                        <li data-phase><b>Contrato y pago</b><span>Aceptas el contrato, dejas tus datos y pagas. Arranca es gratis.</span></li>
+                        <li data-phase><b>Tus credenciales</b><span>Te llegan por correo y Hermez te guía al entrar.</span></li>
+                    </ol>
+                </div>
+                <a class="rail-help" href={CONTACT.whatsappUrl} target="_blank" rel="noopener">
+                    <img src="/landing/icons/call.svg" alt="" width="22" height="22" />
+                    <span><b>¿Prefieres hablar con alguien?</b>WhatsApp {CONTACT.whatsappText}, {CONTACT.hours.toLowerCase().replace(/\.$/, "")}. O escribe a {SUPPORT_EMAIL}.</span>
+                </a>
+            </aside>
 
-            <div class="step-progress">
-                <div class="step-label" id="stepLabel">Paso 1</div>
-                <div class="dots" id="stepDots"></div>
-            </div>
-
-            <div id="stepContainer"></div>
-
-            <footer class="foot">
-                ¿Prefieres hablar con alguien? Escríbenos por <a href={CONTACT.whatsappUrl} target="_blank" rel="noopener">WhatsApp al {CONTACT.whatsappText}</a>
-                ({CONTACT.hours.toLowerCase()}) o a <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
-            </footer>
+            <section class="alta-card wrap" id="wrap" aria-live="polite">
+                {SIMULATE && <p class="sim-banner">Modo simulación: no se envía nada al Hub ni se cobra. El código del correo es 123456.</p>}
+                <div class="step-progress">
+                    <div class="step-label" id="stepLabel">Paso 1</div>
+                    <div class="dots" id="stepDots"></div>
+                </div>
+                <div id="stepContainer"></div>
+            </section>
         </div>
+    </main>
 
-        <script is:inline define:vars={{ SUPPORT_EMAIL, PLANS, QUESTIONS, DOC_TYPES, LEGAL }}>
+        <script is:inline define:vars={{ SUPPORT_EMAIL, QUESTIONS, SOURCES, DOC_TYPES, LEGAL, BANKS, CONFIG }}>
             (function () {
                 "use strict";
 
-                var STORE_KEY = "midaz-alta-v4";
-                var state = load() || { step: 0, answers: {}, plan: null, period: "monthly", mode: "demo", data: {} };
-                var A = state.answers, D = state.data;
+                var STORE_KEY = "midaz-alta-v6";
+                var SIM = CONFIG.SIMULATE;
+                var blank = function () {
+                    return { step: 0, answers: {}, sellerCode: "", source: "", planId: null, period: "monthly", email: "", token: "", tokenAt: 0,
+                        signupId: "", status: "", checkout: null, fallback: false, billing: {} };
+                };
+                var state = load() || blank();
+                // Respuestas viejas o dañadas no deben romper la pantalla.
+                if (!state.answers || !state.billing) state = blank();
+                var A = state.answers, B = state.billing;
                 var container = document.getElementById("stepContainer");
+                // Lo que nunca se guarda: aceptación legal, código del correo, datos de pago y lista de planes.
+                var consent = { accepted: false, marketing: false };
+                var mem = { plans: null, plansError: "", plansKey: "", otpSent: false, tsToken: "", salesFromHub: false };
 
                 function load() { try { return JSON.parse(localStorage.getItem(STORE_KEY)); } catch (e) { return null; } }
                 function persist() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
@@ -326,146 +161,284 @@ const DOC_TYPES = ["J", "V", "E", "G", "P", "C"];
                         return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
                     });
                 }
-                function ref(n) { return "REF " + n.toLocaleString("es-VE"); }
-                function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v || ""); }
                 function digits(v) { return (v || "").replace(/\D/g, ""); }
+                function validEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v || ""); }
+                function usd(n) { return "USD " + Number(n).toLocaleString("es-VE", { maximumFractionDigits: 2 }); }
+                function bs(n) { return "Bs. " + Number(n).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-                // Algunas preguntas solo aplican según el tipo de negocio.
+                // ---------- URL: ?v= (vendedor) y ?email= (formulario del pie) ----------
+                (function readUrl() {
+                    try {
+                        var q = new URLSearchParams(location.search);
+                        var v = q.get("v");
+                        if (v && /^\d{4}$/.test(v)) state.sellerCode = v;
+                        var em = (q.get("email") || "").trim();
+                        if (validEmail(em) && em !== state.email) { state.email = em; state.token = ""; state.tokenAt = 0; }
+                        persist();
+                    } catch (e) {}
+                })();
+
+                // Opción de «¿Cómo nos conociste?» que pide el código del vendedor.
+                var VENDOR_SOURCE = "Un vendedor de Midaz";
+
+                // ---------- Hub ----------
+                function HubError(status, code, message) { var e = new Error(message || String(status)); e.status = status; e.code = code || ""; return e; }
+
+                function hub(method, path, body, token) {
+                    if (SIM) return simHub(method, path, body);
+                    if (!CONFIG.HUB_URL) return Promise.reject(HubError(0, "NO_HUB", "sin hub"));
+                    var headers = { "Content-Type": "application/json" };
+                    if (token) headers["x-signup-token"] = token;
+                    return fetch(CONFIG.HUB_URL + path, { method: method, headers: headers, body: body ? JSON.stringify(body) : undefined })
+                        .then(function (r) {
+                            if (r.status === 204) return null;
+                            return r.text().then(function (t) {
+                                var data = null;
+                                try { data = t ? JSON.parse(t) : null; } catch (e) {}
+                                if (!r.ok) throw HubError(r.status, data && data.code, data && typeof data.message === "string" ? data.message : "");
+                                return data;
+                            });
+                        }, function () { throw HubError(0, "NETWORK", "sin conexión"); });
+                }
+
+                // El Hub no responde (sin PUBLIC_HUB_URL, caído o sin red): el flujo sigue con el catálogo propio y la
+                // solicitud llega a soporte por correo (api/alta.js). Un 4xx no es caída: ese sí se muestra.
+                function hubDown(e) { return !e || !e.status || e.status >= 500; }
+
+                // Catálogo comercial (catalogo.midazlatam.com, precios en USD): lo usan la simulación y el respaldo sin Hub.
+                var SIM_PLANS = [
+                    { code: "arranca", name: "Arranca", m: 0, y: 0, hl: ["1 sucursal y 1 caja", "Hasta 200 productos", "Factura fiscal digital"] },
+                    { code: "mi-negocio", name: "Mi Negocio", m: 15, y: 150, hl: ["1 sucursal y 2 cajas", "Productos ilimitados", "Clientes y fiado", "Soporte por WhatsApp"] },
+                    { code: "crece", name: "Crece", m: 35, y: 350, hl: ["Hasta 3 sucursales", "Cajas ilimitadas", "Compras y proveedores", "Tesorería: caja y bancos"] },
+                    { code: "empresa", name: "Empresa", m: 65, y: 650, hl: ["Sucursales ilimitadas", "Contabilidad y nómina", "Auditoría", "Acceso para tu contador"] },
+                ];
+                // Misma regla que el Hub (signup-plans.ts): el peldaño más alto que pida el perfil y, a su lado, uno abajo y uno arriba.
+                function catalogOffer(q, prefix) {
+                    var br = q.get("branches"), reg = Number(q.get("registers") || 1), vol = q.get("productsVolume"), bt = q.get("businessType");
+                    if (br === "chain") return { plans: [], contactSales: true };
+                    var t = 0;
+                    if (bt === "retail_food" || bt === "food_service" || br === "2-3" || reg >= 3) t = 2;
+                    else if (reg === 2 || vol === "200to5000" || vol === "gt5000") t = 1;
+                    if (br === "4+") t = 3;
+                    var lo = Math.max(br === "4+" ? 1 : 0, Math.min(t - 1, SIM_PLANS.length - 3)), idx = [lo, lo + 1, lo + 2];
+                    if (t === 0) idx = [0, 1, 2];
+                    return { plans: idx.map(function (i) {
+                        var s = SIM_PLANS[i];
+                        return { id: prefix + s.code, code: s.code, name: s.name, priceMonthly: s.m, priceYearly: s.y, currency: "USD", highlights: s.hl, role: i < t ? "base" : i === t ? "recommended" : "upper" };
+                    }) };
+                }
+                function simHub(method, path, body) {
+                    return new Promise(function (resolve, reject) {
+                        setTimeout(function () {
+                            var u = new URL(path, "http://sim");
+                            var p = u.pathname;
+                            if (method === "GET" && p === "/public/signup/plans") return resolve(catalogOffer(u.searchParams, "sim-"));
+                            if (method === "POST" && p === "/public/signup/otp") return resolve(null);
+                            if (method === "POST" && p === "/public/signup/otp/verify") {
+                                if (body.code !== "123456") return reject(HubError(400, "OTP_INVALID", ""));
+                                return resolve({ signupToken: "sim-token" });
+                            }
+                            if (method === "POST" && p === "/public/signup") {
+                                if (/0{8}/.test(digits(body.billing && body.billing.rif))) return reject(HubError(409, "RIF_ALREADY_REGISTERED", ""));
+                                var s2 = SIM_PLANS.filter(function (x) { return "sim-" + x.code === body.planId; })[0] || SIM_PLANS[1];
+                                var amount = body.period === "yearly" ? s2.y : s2.m;
+                                if (!amount) return resolve({ signupId: "sim-1", status: "ACTIVE" });
+                                return resolve({ signupId: "sim-1", status: "PENDING_PAYMENT", checkout: { id: "sim-co", amountUsd: amount, amountVes: Math.round(amount * 47.35 * 100) / 100, rate: "47,35", methods: ["card", "c2p", "proof"], pagoMovil: { bankCode: "0191", phone: "0412-0000000", rif: "J-00000000-0" } } });
+                            }
+                            if (method === "GET" && /^\/public\/signup\/[^/]+$/.test(p)) return resolve({ status: "ACTIVE" });
+                            if (method === "POST" && /\/(pay-card|pay-c2p|payment-proof)$/.test(p)) {
+                                if (body.reference === "0000") return resolve({ status: "FAILED", message: "El banco no encontró ese pago. Revisa la referencia y la fecha." });
+                                return resolve({ status: "ACTIVE" });
+                            }
+                            reject(HubError(404, "", ""));
+                        }, 450);
+                    });
+                }
+
+                // ---------- Perfil (OnboardingProfile v1) ----------
                 function applies(q) {
                     if (!q.only) return true;
-                    // Sin tipo todavía, se cuenta como tienda para que el total de pasos no salte.
                     return q.only.indexOf(A.type || "retail") !== -1;
                 }
                 function questions() { return QUESTIONS.filter(applies); }
-                // Pasos: preguntas, plan, datos. El paso siguiente al último es "Listo".
+                function isChain() { return A.branches === "chain" || mem.salesFromHub; }
+                // Pasos: preguntas, vendedor, plan, correo, facturación (con la aceptación del contrato), pago (solo plan de pago). Cadena: se corta y va a ventas.
                 function steps() {
-                    return questions().map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; })
-                        .concat([{ kind: "plan", label: "Tu plan" }, { kind: "data", label: "Tus datos" }]);
+                    var qs = questions();
+                    if (A.branches === "chain") {
+                        var at = qs.map(function (q) { return q.key; }).indexOf("branches");
+                        return qs.slice(0, at + 1).map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; }).concat([{ kind: "sales", label: "Con ventas" }]);
+                    }
+                    var list = qs.map(function (q) { return { kind: "q", q: q, label: "Tu negocio" }; })
+                        .concat([{ kind: "plans", label: "Tu plan" }, { kind: "email", label: "Tu correo" },
+                            { kind: "billing", label: "Facturación" }]);
+                    // Una solicitud que salió por correo (respaldo sin Hub) no tiene cobro: el asesor lo gestiona.
+                    if (!state.fallback && !mem.offline && (!planIsFree() || state.status === "PENDING_PAYMENT")) list.push({ kind: "pay", label: "Pago" });
+                    return list;
                 }
-                function answered(q) { return q.multi ? (A[q.key] || []).length > 0 : !!A[q.key]; }
                 function optionLabel(q, v) { var o = q.options.filter(function (x) { return x[0] === v; })[0]; return o ? o[1] : v; }
-                function has(key, v) { return (A[key] || []).indexOf(v) !== -1; }
+                function qByKey(k) { return QUESTIONS.filter(function (x) { return x.key === k; })[0]; }
 
-                // Plan recomendado (índice en PLANS): el mayor de los mínimos que piden el rubro, el tamaño y lo que quiere resolver.
-                // Sigue la guía de cierre del catálogo (1 o 2 cajas: Mi Negocio; hasta 3 sucursales: Crece; varias: Empresa)
-                // y los límites de cada plan.
-                function recommendedTier() {
-                    var t = 0;
-                    function atLeast(n) { if (n > t) t = n; }
-                    if (A.type === "food" || A.type === "pharmacy") atLeast(2);
-                    if (A.branches === "chain") atLeast(4); else if (A.branches === "4+") atLeast(3); else if (A.branches === "2-3") atLeast(2);
-                    if (A.registers === "3+") atLeast(2); else if (A.registers === "2") atLeast(1);
-                    if (A.users === "25+") atLeast(4); else if (A.users === "11-25") atLeast(3); else if (A.users === "4-10") atLeast(2); else if (A.users === "2-3") atLeast(1);
-                    if (A.products && A.products !== "<200") atLeast(1);
-                    if (has("goals", "accounting")) atLeast(3);
-                    if (has("goals", "purchases") || has("goals", "treasury")) atLeast(2);
-                    if (has("goals", "credit")) atLeast(1);
-                    return t;
+                function businessType() {
+                    if (A.type === "services") return "service_only";
+                    if (A.type === "restaurant") return "food_service";
+                    if (A.type === "food") return "retail_food";
+                    return "retail";
                 }
-                function recommended() { return PLANS[recommendedTier()].id; }
-                function tierOf(id) { for (var i = 0; i < PLANS.length; i++) if (PLANS[i].id === id) return i; return -1; }
-                function plan() { return PLANS[tierOf(state.plan)] || null; }
+                function businessDetail() {
+                    return optionLabel(qByKey("type"), A.type);
+                }
+                function productsVolume() {
+                    if (A.type === "services") return "none";
+                    return { "<200": "lt200", "200-5000": "200to5000", "5000+": "gt5000" }[A.products] || "lt200";
+                }
+                function registersNum() { return A.registers === "3+" ? 3 : Number(A.registers || 1); }
+                function profile() {
+                    var p = { version: 1, businessType: businessType(), businessDetail: businessDetail(), branches: A.branches || "1", registers: registersNum(), productsVolume: productsVolume() };
+                    if (state.sellerCode) p.sellerCode = state.sellerCode;
+                    else if (state.source) p.source = state.source;
+                    return p;
+                }
+                function profileLines() {
+                    var lines = questions().map(function (q) { return q.short + ": " + optionLabel(q, A[q.key]); });
+                    lines.push(state.sellerCode ? "Código de vendedor: " + state.sellerCode : "Nos conoció por: " + (state.source || "sin dato"));
+                    return lines;
+                }
 
-                // Precio del plan según la forma de pago elegida.
+                // ---------- Plan elegido ----------
+                function chosen() {
+                    if (!mem.plans) return null;
+                    return mem.plans.filter(function (p) { return p.id === state.planId; })[0] || null;
+                }
+                function planIsFree() {
+                    var p = chosen();
+                    if (p) return Number(p.priceMonthly) === 0 && Number(p.priceYearly) === 0;
+                    return state.free === true;
+                }
                 function planPrice(p) {
-                    if (p.monthly == null) return { main: "A medida", per: "" };
-                    if (p.monthly === 0) return { main: ref(0), per: " sin mensualidad" };
-                    return state.period === "annual" ? { main: ref(p.annual), per: "/año", save: "Ahorras " + ref(p.monthly * 12 - p.annual) } : { main: ref(p.monthly), per: "/mes" };
+                    var yearly = state.period === "yearly";
+                    var v = Number(yearly ? p.priceYearly : p.priceMonthly);
+                    if (v === 0) return { main: "Gratis", per: "" };
+                    var out = { main: usd(v), per: yearly ? "/año" : "/mes" };
+                    var save = Number(p.priceMonthly) * 12 - Number(p.priceYearly);
+                    if (yearly && save > 0) out.save = "Ahorras " + usd(save);
+                    return out;
+                }
+                function planText() {
+                    var p = chosen();
+                    if (!p) return state.planName || "Plan sin definir";
+                    var pr = planPrice(p);
+                    return p.name + (Number(p.priceMonthly) ? (state.period === "yearly" ? " anual" : " mensual") : "") + " (" + pr.main + pr.per + ")";
                 }
 
-                // Total del plan elegido según la forma de pago.
-                function total() {
-                    var p = plan();
-                    if (p.monthly == null) return "A medida";
-                    if (p.monthly === 0) return ref(0) + ", sin mensualidad";
-                    return state.period === "annual" ? ref(p.annual) + "/año + IVA" : ref(p.monthly) + "/mes + IVA";
+                // ---------- Validaciones ----------
+                var ID_RULES = {
+                    V: [/^\d{7,9}$/, "La cédula debe tener de 7 a 9 dígitos"], E: [/^\d{7,9}$/, "La cédula debe tener de 7 a 9 dígitos"],
+                    J: [/^\d{8,9}$/, "El RIF debe tener de 8 a 9 dígitos"], G: [/^\d{8,9}$/, "El RIF debe tener de 8 a 9 dígitos"],
+                    C: [/^\d{8,9}$/, "El RIF debe tener de 8 a 9 dígitos"], P: [/^\d{7,10}$/, "El pasaporte debe tener de 7 a 10 dígitos"],
+                };
+                function idError(type, num) {
+                    var r = ID_RULES[type];
+                    if (!digits(num)) return "Escribe el número de documento";
+                    return r && r[0].test(digits(num)) ? null : (r ? r[1] : "Elige el tipo de documento");
                 }
-
-                function legalLink(doc) {
-                    var d = LEGAL.filter(function (x) { return x.doc === doc; })[0];
-                    return '<a href="' + d.url + '" target="_blank" rel="noopener">' + esc(d.title) + "</a>";
-                }
-                // La aceptación no se guarda: la casilla empieza desmarcada cada vez que se muestra el paso.
-                var consent = { accepted: false, marketing: false };
-
-                // Cédula o RIF: letra + número. Con 9 dígitos es un RIF y lleva el dígito verificador aparte (J-50863327-0).
+                // RIF con 9 dígitos lleva el verificador aparte (J-50863327-0).
                 function docText() {
-                    var n = digits(D.docNumber);
-                    return (D.docType || "J") + "-" + (n.length === 9 ? n.slice(0, 8) + "-" + n.slice(8) : n);
+                    var n = digits(B.docNumber);
+                    return (B.docType || "J") + "-" + (n.length === 9 && "JGC".indexOf(B.docType || "J") !== -1 ? n.slice(0, 8) + "-" + n.slice(8) : n);
                 }
-                function missingData() {
+                function missingBilling() {
                     var m = [];
-                    if (!D.name || !D.name.trim()) m.push("tu nombre");
-                    if (!D.company || !D.company.trim()) m.push("el nombre del comercio");
-                    var n = digits(D.docNumber).length;
-                    if (n < 6 || n > 9) m.push("cédula o RIF");
-                    if (!validEmail(D.email)) m.push("correo válido");
-                    if (digits(D.phone).length < 10) m.push("teléfono");
+                    if (!B.legalName || B.legalName.trim().length < 3) m.push("razón social");
+                    if (idError(B.docType || "J", B.docNumber)) m.push("RIF o cédula válido");
+                    if (digits(B.phone).length < 10) m.push("teléfono");
+                    if (!B.fiscalAddress || B.fiscalAddress.trim().length < 10) m.push("dirección fiscal");
+                    if (!validEmail(B.email)) m.push("correo válido");
+                    if (!B.contactName || B.contactName.trim().length < 3) m.push("persona de contacto");
+                    if (!state.source) m.push("cómo nos conociste");
+                    else if (state.source === VENDOR_SOURCE && !/^\d{4}$/.test(state.sellerCode || "")) m.push("código del vendedor");
                     return m;
                 }
+                function tokenValid() { return !!state.token && Date.now() - state.tokenAt < 55 * 60 * 1000; }
 
                 // Primer paso que todavía no se puede pasar.
                 function firstOpen() {
                     var list = steps();
                     for (var i = 0; i < list.length; i++) {
                         var s = list[i];
-                        if (s.kind === "q" && !answered(s.q)) return i;
-                        if (s.kind === "plan" && !plan()) return i;
-                        if (s.kind === "data" && (missingData().length || !state.sentAt)) return i;
+                        if (s.kind === "q" && !A[s.q.key]) return i;
+                        if (s.kind === "sales") return i;
+                        if (s.kind === "plans" && !state.planId) return i;
+                        // Sin Hub no hay código que verificar: basta un correo válido (la solicitud sale por correo a soporte).
+                        if (s.kind === "email" && !state.signupId && !(mem.offline ? validEmail(state.email) : tokenValid())) return i;
+                        if (s.kind === "billing" && !state.signupId) return i;
+                        if (s.kind === "pay" && state.status !== "ACTIVE") return i;
                     }
                     return list.length;
                 }
-
                 function goTo(i) {
                     state.step = Math.max(0, Math.min(i, firstOpen()));
                     persist();
                     render();
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                    $("wrap").scrollIntoView({ behavior: "smooth", block: "start" });
+                }
+                function reset() {
+                    var keep = { sellerCode: state.sellerCode, email: state.email };
+                    state = blank();
+                    state.sellerCode = keep.sellerCode; state.email = keep.email;
+                    A = state.answers; B = state.billing;
+                    consent = { accepted: false, marketing: false };
+                    mem.plans = null; mem.otpSent = false; mem.salesFromHub = false;
+                    persist();
+                    render();
+                    $("wrap").scrollIntoView({ block: "start" });
                 }
 
                 function render() {
                     var list = steps();
                     state.step = Math.min(state.step, firstOpen());
                     var done = state.step >= list.length;
+                    $("wrap").classList.toggle("wide", !done && list[state.step].kind === "plans");
                     $("stepDots").innerHTML = list.map(function (_, i) {
-                        return '<span class="dot' + (i < state.step ? " done" : i === state.step ? " current" : "") + '"></span>';
+                        return '<span class="dot' + (i < state.step || done ? " done" : i === state.step ? " current" : "") + '"></span>';
                     }).join("");
                     $("stepLabel").textContent = done ? "Listo" : "Paso " + (state.step + 1) + " de " + list.length + " · " + list[state.step].label;
+                    // Riel de la izquierda: en qué fase va (negocio, plan, contrato y pago, credenciales).
+                    var lbl = done ? "" : list[state.step].label;
+                    var phase = done ? 3 : lbl === "Tu negocio" || lbl === "Con ventas" ? 0 : lbl === "Tu plan" ? 1 : 2;
+                    document.querySelectorAll("[data-phase]").forEach(function (el, i) { el.setAttribute("data-state", i < phase ? "done" : i === phase ? "current" : "next"); });
                     if (done) return renderDone();
                     var s = list[state.step];
                     if (s.kind === "q") renderQuestion(s.q);
-                    else if (s.kind === "plan") renderPlans();
-                    else renderData();
+                    else if (s.kind === "sales") renderSales();
+                    else if (s.kind === "plans") renderPlans();
+                    else if (s.kind === "email") renderEmail();
+                    else if (s.kind === "billing") renderBilling();
+                    else renderPay();
                 }
 
-                function backButton() { return state.step > 0 ? '<button type="button" class="btn btn-outline" id="backBtn">◀ Atrás</button>' : "<span></span>"; }
+                function backButton() { return state.step > 0 ? '<button type="button" class="btn btn-outline" id="backBtn">Atrás</button>' : "<span></span>"; }
                 function bindBack() { var b = $("backBtn"); if (b) b.addEventListener("click", function () { goTo(state.step - 1); }); }
+                function errBox(id) { return '<div class="err-box" id="' + id + '" role="alert" hidden></div>'; }
+                function showErr(id, msg) { var e = $(id); if (!e) return; e.textContent = msg || ""; e.hidden = !msg; }
+                function field(id, label, type, placeholder, value, extra) {
+                    return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + type + '" placeholder="' + placeholder + '" value="' + esc(value) + '" ' + (extra || "") + "></div>";
+                }
 
+                // ---------- Fase 1 ----------
                 function renderQuestion(q) {
                     var value = A[q.key];
                     container.innerHTML =
                         '<div class="step-intro"><h2>' + esc(q.title) + "</h2><p>" + esc(q.hint || "Toca una opción.") + "</p></div>" +
                         '<div class="opts">' + q.options.map(function (o) {
-                            var on = q.multi ? (value || []).indexOf(o[0]) !== -1 : value === o[0];
-                            return '<button type="button" class="opt' + (q.multi ? " multi" : "") + '" data-value="' + esc(o[0]) + '" aria-pressed="' + on + '">' +
+                            return '<button type="button" class="opt" data-value="' + esc(o[0]) + '" aria-pressed="' + (value === o[0]) + '">' +
                                 "<b>" + esc(o[1]) + "</b>" + (o[2] ? "<small>" + esc(o[2]) + "</small>" : "") + "</button>";
                         }).join("") + "</div>" +
-                        '<div class="step-nav">' + backButton() + (q.multi || value ? '<button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button>' : "") + "</div>";
-
-                    function update() { var n = $("nextBtn"); if (n) n.disabled = !answered(q); }
+                        '<div class="step-nav">' + backButton() + (value ? '<button type="button" class="btn btn-blue" id="nextBtn">Continuar</button>' : "") + "</div>";
                     container.querySelectorAll(".opt").forEach(function (b) {
                         b.addEventListener("click", function () {
                             var v = b.dataset.value;
-                            if (q.multi) {
-                                var list = (A[q.key] || []).slice();
-                                var at = list.indexOf(v);
-                                if (at === -1) list.push(v); else list.splice(at, 1);
-                                A[q.key] = list;
-                                b.setAttribute("aria-pressed", at === -1 ? "true" : "false");
-                                persist();
-                                update();
-                                return;
-                            }
+                            if (A[q.key] !== v) { mem.plans = null; mem.salesFromHub = false; }
                             A[q.key] = v;
                             // Si cambia el tipo de negocio, se borran las respuestas que ya no aplican.
                             QUESTIONS.forEach(function (x) { if (!applies(x)) delete A[x.key]; });
@@ -474,218 +447,557 @@ const DOC_TYPES = ["J", "V", "E", "G", "P", "C"];
                             setTimeout(function () { goTo(state.step + 1); }, 220);
                         });
                     });
-                    update();
                     bindBack();
                     var n = $("nextBtn");
                     if (n) n.addEventListener("click", function () { goTo(state.step + 1); });
                 }
 
-                function renderPlans(focusSel) {
-                    var rec = recommended();
-                    // Mientras el cliente no elija otro, el plan sigue a la recomendación (cambia si cambian las respuestas).
-                    if (!state.plan || !state.planTouched) state.plan = rec;
-                    var p = plan();
+                function waLink() { return CONFIG.WHATSAPP_URL + "?text=" + encodeURIComponent("Hola, tengo una cadena o franquicia y quiero conocer Midaz."); }
+                function renderSales() {
+                    container.innerHTML =
+                        '<div class="done-box">' +
+                            "<h2>Para una cadena o franquicia armamos algo a tu medida</h2>" +
+                            "<p>Con muchas sucursales conviene que hables con nuestro equipo de ventas. Te explicamos cómo funciona Midaz para tu cadena y te hacemos una propuesta.</p>" +
+                            '<p><a class="btn btn-blue" href="' + esc(waLink()) + '" target="_blank" rel="noopener">Escribir a ventas por WhatsApp</a></p>' +
+                            '<p><a class="link" href="mailto:' + esc(SUPPORT_EMAIL) + '">O escríbenos a ' + esc(SUPPORT_EMAIL) + "</a></p>" +
+                        "</div>" +
+                        '<div class="step-nav"><button type="button" class="btn btn-outline" id="salesBack">Cambiar mi respuesta</button><span></span></div>';
+                    $("salesBack").addEventListener("click", function () {
+                        if (A.branches === "chain") delete A.branches;
+                        mem.salesFromHub = false; mem.plans = null;
+                        persist();
+                        goTo(Math.max(0, state.step - 1));
+                    });
+                }
+
+                // ---------- Planes (Hub) ----------
+                function plansQuery() {
+                    var p = profile();
+                    return "?businessType=" + p.businessType + "&branches=" + encodeURIComponent(p.branches) + "&registers=" + p.registers + "&productsVolume=" + p.productsVolume;
+                }
+                function renderPlans() {
+                    var key = plansQuery();
+                    if (mem.plans && mem.plansKey === key) return paintPlans();
+                    container.innerHTML = '<p class="loading" role="status">Buscando el plan para tu negocio…</p>';
+                    function usePlans(res) {
+                        if (res && res.contactSales) { mem.salesFromHub = true; A.branches = "chain"; persist(); return render(); }
+                        var list = ((res && res.plans) || []).slice(0, 3);
+                        if (!list.length) throw HubError(0, "EMPTY", "sin planes");
+                        var order = { base: 0, recommended: 1, upper: 2 };
+                        list.sort(function (a, b) { return (order[a.role] || 0) - (order[b.role] || 0); });
+                        mem.plans = list; mem.plansKey = key;
+                        var rec = list.filter(function (p) { return p.role === "recommended"; })[0] || list[0];
+                        if (!list.some(function (p) { return p.id === state.planId; })) state.planId = rec.id;
+                        persist();
+                        paintPlans();
+                    }
+                    hub("GET", "/public/signup/plans" + key).then(function (res) {
+                        mem.offline = false;
+                        usePlans(res);
+                    }, function (e) {
+                        if (!hubDown(e)) throw e;
+                        // Sin Hub: catálogo propio; el alta saldrá por correo a soporte.
+                        mem.offline = true;
+                        usePlans(catalogOffer(new URLSearchParams(key.slice(1)), "cat-"));
+                    }).catch(function () {
+                        container.innerHTML =
+                            '<div class="step-intro"><h2>No pudimos cargar los planes</h2><p>Revisa tu conexión e intenta de nuevo. Si sigue igual, escríbenos por <a class="link" href="' + esc(CONFIG.WHATSAPP_URL) + '" target="_blank" rel="noopener">WhatsApp</a>.</p></div>' +
+                            '<div class="step-nav">' + backButton() + '<button type="button" class="btn btn-blue" id="retryBtn">Reintentar</button></div>';
+                        bindBack();
+                        $("retryBtn").addEventListener("click", renderPlans);
+                    });
+                }
+                function paintPlans(focusSel) {
+                    var list = mem.plans, p = chosen();
+                    var rec = list.filter(function (x) { return x.role === "recommended"; })[0];
+                    // El Hub cobra el período del plan: el anual solo existe si todos los planes pagos tienen precio anual.
+                    var hasYearly = list.every(function (x) { return Number(x.priceMonthly) === 0 || (x.priceYearly !== null && x.priceYearly !== undefined); });
+                    if (!hasYearly) state.period = "monthly";
+                    state.planName = p.name; state.free = planIsFree();
                     container.innerHTML =
                         '<div class="step-intro"><h2>Este es el plan para tu negocio</h2><p>Lo elegimos con tus respuestas. Si prefieres otro, tócalo. Sin permanencia: cambias de plan cuando tu negocio lo pida.</p></div>' +
-                        '<div class="period" role="group" aria-label="Forma de pago">' +
-                            '<button type="button" data-period="monthly" aria-pressed="' + (state.period !== "annual") + '">Mensual</button>' +
-                            '<button type="button" data-period="annual" aria-pressed="' + (state.period === "annual") + '">Anual<small>12 meses por el precio de 10</small></button>' +
-                        "</div>" +
-                        // El recomendado va primero para que se vea sin bajar; los demás, de menor a mayor.
-                        '<div class="plans">' + PLANS.slice().sort(function (a, b) { return (b.id === rec) - (a.id === rec); }).map(function (x) {
-                            var pr = planPrice(x);
-                            return '<button type="button" class="plan" data-id="' + x.id + '" aria-pressed="' + (state.plan === x.id) + '">' +
-                                (x.id === rec ? '<span class="tag">Recomendado para ti</span>' : "") +
+                        (hasYearly ? '<div class="period" role="group" aria-label="Forma de pago">' +
+                            '<button type="button" data-period="monthly" aria-pressed="' + (state.period !== "yearly") + '">Mensual</button>' +
+                            '<button type="button" data-period="yearly" aria-pressed="' + (state.period === "yearly") + '">Anual</button>' +
+                        "</div>" : "") +
+                        '<div class="plans">' + list.map(function (x) {
+                            var pr = planPrice(x), feat = rec && x.id === rec.id;
+                            return '<button type="button" class="plan' + (feat ? " featured" : "") + '" data-id="' + esc(x.id) + '" aria-pressed="' + (state.planId === x.id) + '">' +
+                                (feat ? '<span class="tag">Recomendado para ti</span>' : "") +
                                 '<span class="name">' + esc(x.name) + "</span>" +
                                 '<span class="price">' + esc(pr.main) + "<small>" + esc(pr.per) + "</small></span>" +
                                 (pr.save ? '<span class="save">' + esc(pr.save) + "</span>" : "") +
-                                '<span class="desc">' + esc(x.description) + "</span>" +
-                                '<span class="limits">' + esc(x.limits) + "</span>" +
-                                "<ul>" + x.features.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul></button>";
+                                "<ul>" + (x.highlights || []).map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("") + "</ul>" +
+                                '<span class="pick">' + (state.planId === x.id ? "Elegido" : "Elegir este plan") + "</span></button>";
                         }).join("") + "</div>" +
-                        '<div class="quote" aria-live="polite">' +
-                            "<h3>Tu cotización</h3>" +
-                            '<div class="row total"><span>Plan ' + esc(p.name) + (p.monthly ? (state.period === "annual" ? " · anual" : " · mensual") : "") + "</span><b>" + esc(total()) + "</b></div>" +
-                            (p.monthly == null ? '<p class="fine">Te cotizamos según tus sucursales y lo que necesite tu negocio.</p>' : "") +
-                            '<p class="fine">Precios en REF + IVA: pagas en bolívares a la tasa BCV del día.' +
-                                (state.period === "annual" && p.annual ? " En plan anual, los primeros 1.000 comercios mantienen su precio de fundador por 24 meses." : "") + "</p>" +
-                        "</div>" +
-                        // El total también va en la barra fija: con cinco planes, la cotización queda debajo del pliegue.
+                        '<p class="fine">Precios en dólares. Pagas en bolívares a la tasa BCV del día.</p>' +
                         '<div class="step-nav">' + backButton() +
-                            '<span class="nav-fill nav-total">' + esc(p.monthly == null ? "Plan " + p.name : "Total sugerido") + "<b>" + esc(total()) + "</b></span>" +
-                            '<button type="button" class="btn btn-blue" id="nextBtn">Continuar ▶</button></div>';
+                            '<span class="nav-fill nav-total">Plan ' + esc(p.name) + "<b>" + esc(planPrice(p).main + planPrice(p).per) + "</b></span>" +
+                            '<button type="button" class="btn btn-blue" id="nextBtn">Continuar</button></div>';
                     persist();
                     container.querySelectorAll(".plan").forEach(function (b) {
-                        b.addEventListener("click", function () {
-                            state.plan = b.dataset.id;
-                            state.planTouched = state.plan !== rec;
-                            persist();
-                            renderPlans('.plan[data-id="' + state.plan + '"]');
-                        });
+                        b.addEventListener("click", function () { state.planId = b.dataset.id; persist(); paintPlans('.plan[data-id="' + b.dataset.id + '"]'); });
                     });
                     container.querySelectorAll("[data-period]").forEach(function (b) {
-                        b.addEventListener("click", function () {
-                            state.period = b.dataset.period;
-                            persist();
-                            renderPlans('[data-period="' + state.period + '"]');
-                        });
+                        b.addEventListener("click", function () { state.period = b.dataset.period; persist(); paintPlans('[data-period="' + state.period + '"]'); });
                     });
-                    // Al volver a pintar, el foco queda en el botón que se tocó (teclado y lector de pantalla).
                     if (focusSel) { var f = container.querySelector(focusSel); if (f) f.focus({ preventScroll: true }); }
                     bindBack();
                     $("nextBtn").addEventListener("click", function () { goTo(state.step + 1); });
                 }
 
-                function field(id, label, type, placeholder, value, extra) {
-                    return '<div class="field"><label for="' + id + '">' + label + '</label><input id="' + id + '" type="' + type + '" placeholder="' + placeholder + '" value="' + esc(value) + '" ' + (extra || "") + "></div>";
-                }
-
-                function profile() {
-                    return questions().map(function (q) {
-                        var v = A[q.key];
-                        var text = q.multi ? (v || []).map(function (x) { return optionLabel(q, x); }).join(", ") : optionLabel(q, v);
-                        return q.short + ": " + text;
-                    });
-                }
-                function planText() {
-                    var p = plan(), pr = planPrice(p);
-                    return p.name + (p.monthly ? (state.period === "annual" ? " anual" : " mensual") : "") + " (" + pr.main + pr.per + ")" +
-                        (p.id === recommended() ? "" : " · elegido por el cliente; recomendado: " + PLANS[recommendedTier()].name);
-                }
-                var MODES = [
-                    ["demo", "Quiero ver una demo", "Un asesor te muestra Midaz con tu negocio"],
-                    ["activar", "Quiero activar mi plan", "Te escribimos para el pago y crear tu usuario"],
-                ];
-
-                function renderData() {
-                    container.innerHTML =
-                        '<div class="step-intro"><h2>¿Cómo quieres empezar?</h2><p>Último paso. Con esto un asesor de Midaz te escribe.</p></div>' +
-                        '<div class="opts modes">' + MODES.map(function (m) {
-                            return '<button type="button" class="opt" data-mode="' + m[0] + '" aria-pressed="' + (state.mode === m[0]) + '"><b>' + esc(m[1]) + "</b><small>" + esc(m[2]) + "</small></button>";
-                        }).join("") + "</div>" +
-                        '<div class="profile-fields">' +
-                            '<div class="two">' +
-                                field("fName", "Tu nombre", "text", "Nombre y apellido", D.name, 'autocomplete="name"') +
-                                field("fCompany", "Nombre del comercio", "text", "Ej. Farmacia La Salud, C.A.", D.company, 'autocomplete="organization"') +
-                            "</div>" +
-                            '<div class="two">' +
-                                '<div class="field"><label for="fDoc">Cédula o RIF</label><div class="doc">' +
-                                    '<select id="fDocType" aria-label="Tipo de documento">' + DOC_TYPES.map(function (t) {
-                                        return "<option" + ((D.docType || "J") === t ? " selected" : "") + ">" + t + "</option>";
-                                    }).join("") + "</select>" +
-                                    '<input id="fDoc" type="text" inputmode="numeric" placeholder="12345678-9" value="' + esc(D.docNumber) + '">' +
-                                "</div></div>" +
-                                field("fPhone", "Teléfono o WhatsApp", "tel", "0414 123 4567", D.phone, 'inputmode="tel" autocomplete="tel"') +
-                            "</div>" +
-                            field("fEmail", "Correo", "email", "tu@comercio.com", D.email, 'inputmode="email" autocomplete="email"') +
-                        "</div>" +
-                        '<div class="consent">' +
-                            '<label class="check-row"><input type="checkbox" id="fAccept" required> <span>He leído y acepto los ' + legalLink("terminos") +
-                                " y las " + legalLink("politicas") + ", y he leído la " + legalLink("privacidad") + " de Midaz.</span></label>" +
-                            '<label class="check-row optional"><input type="checkbox" id="fMarketing"> <span>Quiero recibir novedades y promociones de Midaz por correo y WhatsApp.</span></label>' +
-                        "</div>" +
-                        '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
-                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><span class="nav-fill err" id="sendError" role="alert" hidden></span><button type="button" class="btn btn-blue" id="nextBtn">Enviar solicitud</button></div>';
-
-                    consent = { accepted: false, marketing: false };
-                    function update() {
-                        var m = missingData();
-                        if (!consent.accepted) m.push("aceptar los Términos y Condiciones");
-                        $("nextBtn").disabled = m.length > 0;
-                        $("missingNote").textContent = m.length ? "Falta: " + m.join(", ") : "";
-                        $("missingNote").hidden = !m.length;
-                    }
-                    container.querySelectorAll("[data-mode]").forEach(function (b) {
-                        b.addEventListener("click", function () {
-                            state.mode = b.dataset.mode;
-                            container.querySelectorAll("[data-mode]").forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
-                            persist();
+                // ---------- Correo y código (OTP) ----------
+                function loadTurnstile(cb) {
+                    if (SIM || !CONFIG.TURNSTILE_KEY) return cb(false);
+                    function go() {
+                        var box = $("tsBox");
+                        if (!box || !window.turnstile) return;
+                        box.innerHTML = "";
+                        mem.tsToken = "";
+                        window.turnstile.render(box, {
+                            sitekey: CONFIG.TURNSTILE_KEY,
+                            callback: function (t) { mem.tsToken = t; if (cb.onToken) cb.onToken(); },
+                            "expired-callback": function () { mem.tsToken = ""; if (cb.onToken) cb.onToken(); },
+                            "error-callback": function () { mem.tsToken = ""; if (cb.onToken) cb.onToken(); },
                         });
-                    });
-                    var map = { fName: "name", fCompany: "company", fPhone: "phone", fEmail: "email" };
-                    Object.keys(map).forEach(function (id) {
-                        $(id).addEventListener("input", function () { D[map[id]] = this.value; persist(); update(); });
-                    });
-                    $("fDocType").addEventListener("change", function () { D.docType = this.value; persist(); });
-                    $("fDoc").addEventListener("input", function () {
-                        // Si pegan el documento completo (J-12345678-9), la letra pasa al selector.
-                        var m = /^\s*([VEJGPC])/i.exec(this.value);
-                        if (m) { D.docType = m[1].toUpperCase(); $("fDocType").value = D.docType; this.value = this.value.replace(/^\s*[A-Za-z]-?\s*/, ""); }
-                        D.docNumber = this.value;
-                        persist();
-                        update();
-                    });
-                    $("fAccept").addEventListener("change", function () { consent.accepted = this.checked; update(); });
-                    $("fMarketing").addEventListener("change", function () { consent.marketing = this.checked; });
+                    }
+                    if (window.turnstile) { go(); return cb(true); }
+                    var s = document.createElement("script");
+                    s.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+                    s.async = true; s.onload = go;
+                    document.head.appendChild(s);
+                    cb(true);
+                }
+
+                function renderEmail() {
+                    if (!mem.otpSent) renderEmailStep(); else renderCodeStep();
+                }
+                function renderEmailStep() {
+                    var needTs = !SIM && !mem.offline && !!CONFIG.TURNSTILE_KEY;
+                    container.innerHTML =
+                        (mem.offline
+                            ? '<div class="step-intro"><h2>¿A qué correo te escribimos?</h2><p>Ahí te contactamos para activar tu plan y te llegarán tus credenciales.</p></div>'
+                            : '<div class="step-intro"><h2>¿A qué correo te enviamos el acceso?</h2><p>Te mandamos un código de 6 dígitos para confirmar que el correo es tuyo. Ahí mismo recibirás tus credenciales al terminar.</p></div>') +
+                        '<div class="profile-fields">' + field("fEmail", "Correo", "email", "tu@comercio.com", state.email, 'inputmode="email" autocomplete="email"') + "</div>" +
+                        '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
+                        '<div class="ts-box" id="tsBox"></div>' + errBox("otpError") +
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + (mem.offline ? "Continuar" : "Enviar código") + '</button></div>';
+                    function update() {
+                        var okMail = validEmail(state.email);
+                        $("nextBtn").disabled = !okMail || (needTs && !mem.tsToken);
+                        $("missingNote").textContent = !okMail ? "Falta: un correo válido" : needTs && !mem.tsToken ? "Falta: confirmar que eres una persona" : "";
+                    }
+                    $("fEmail").addEventListener("input", function () { state.email = this.value.trim(); persist(); update(); });
+                    if (needTs) { var cbk = function () {}; cbk.onToken = update; loadTurnstile(cbk); }
                     update();
                     bindBack();
                     $("nextBtn").addEventListener("click", function () {
                         var btn = this;
-                        if (missingData().length || !consent.accepted || btn.disabled) return;
-                        btn.disabled = true;
-                        btn.textContent = "Enviando…";
-                        $("sendError").hidden = true;
-                        fetch("/api/alta", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                                name: D.name, company: D.company, rif: docText(), email: D.email, phone: D.phone,
-                                plan: planText(), modalidad: state.mode, perfil: profile(), website: $("website").value,
-                                // La hora, la IP y el navegador los toma el servidor; aquí solo va qué se aceptó.
-                                aceptacion: {
-                                    acepta: consent.accepted,
-                                    documentos: LEGAL.map(function (d) { return { doc: d.doc, version: d.version }; }),
-                                    comercial: consent.marketing,
-                                },
-                            }),
-                        })
-                            .then(function (r) {
-                                if (r.status === 409) { location.reload(); throw new Error("versiones"); }
-                                if (!r.ok) throw new Error(r.status);
-                            })
-                            .then(function () {
-                                state.sentAt = new Date().toISOString();
-                                goTo(state.step + 1);
-                            })
-                            .catch(function () {
-                                btn.disabled = false;
-                                btn.textContent = "Reintentar";
-                                $("sendError").innerHTML = 'No pudimos enviar tu solicitud. Intenta de nuevo o <a href="' + mailto() + '">envíala por correo</a>.';
-                                $("sendError").hidden = false;
-                            });
+                        if (btn.disabled) return;
+                        if ($("website").value) return;
+                        btn.disabled = true; btn.textContent = "Enviando…"; showErr("otpError", "");
+                        // Sin Hub no hay quien mande el código: se sigue sin él y un asesor confirma el correo al contactar.
+                        if (mem.offline) { state.token = ""; persist(); return goTo(state.step + 1); }
+                        hub("POST", "/public/signup/otp", { email: state.email, turnstileToken: mem.tsToken || "" }).then(function () {
+                            mem.otpSent = true; state.token = ""; persist(); render();
+                        }).catch(function (e) {
+                            if (hubDown(e)) { mem.offline = true; state.token = ""; persist(); return goTo(state.step + 1); }
+                            btn.textContent = "Enviar código";
+                            showErr("otpError", e.status === 429 ? "Pediste demasiados códigos. Espera unos minutos e intenta de nuevo." :
+                                e.status === 400 || e.status === 403 ? "No pudimos validar que eres una persona. Recarga la página e intenta de nuevo." :
+                                "No pudimos enviar el código. Revisa tu conexión e intenta de nuevo.");
+                            if (window.turnstile && needTs) { try { window.turnstile.reset(); } catch (x) {} mem.tsToken = ""; }
+                            update();
+                        });
                     });
                 }
-
-                function mailto() {
-                    var demo = state.mode !== "activar";
-                    var body = [demo ? "Solicitud de demo de Midaz" : "Nueva solicitud de alta en Midaz", "", "Quiere: " + (demo ? "ver una demo con un asesor" : "activar su plan"), "", "Cliente",
-                        "- Nombre: " + D.name, "- Comercio: " + D.company, "- Cédula o RIF: " + docText(), "- Correo: " + D.email, "- Teléfono: " + D.phone,
-                        "", "Negocio"].concat(profile().map(function (l) { return "- " + l; }), ["", "Plan: " + planText(), "",
-                        "Aceptación: " + LEGAL.map(function (d) { return d.title + " " + d.version; }).join(", "),
-                        "Novedades y promociones: " + (consent.marketing ? "sí" : "no")]).join("\n");
-                    return "mailto:" + SUPPORT_EMAIL + "?subject=" + encodeURIComponent((demo ? "Demo" : "Alta") + " Midaz: " + D.company) + "&body=" + encodeURIComponent(body);
-                }
-
-                function renderDone() {
-                    var p = plan(), demo = state.mode !== "activar";
+                function renderCodeStep() {
                     container.innerHTML =
-                        '<div class="done-box">' +
-                            '<div class="check">✓</div>' +
-                            "<h2>" + (demo ? "¡Listo! Te contactaremos para tu demo" : "¡Listo! Te contactaremos") + "</h2>" +
-                            "<p>Recibimos tu solicitud del plan " + esc(p.name) + ". Un asesor de Midaz te escribirá a <strong>" + esc(D.email) +
-                            "</strong> o al " + esc(D.phone) + (demo ? " para mostrarte Midaz con tu negocio." : " para coordinar el pago y activar tu cuenta.") + "</p>" +
-                            '<p><button type="button" class="edit-profile-link" id="editBtn">✎ Empezar otra solicitud</button></p>' +
-                        "</div>";
-                    $("editBtn").addEventListener("click", function () {
-                        state = { step: 0, answers: {}, plan: null, period: "monthly", mode: "demo", data: {} };
-                        A = state.answers; D = state.data;
-                        persist();
-                        render();
+                        '<div class="step-intro"><h2>Escribe el código que te enviamos</h2><p>Lo mandamos a <strong>' + esc(state.email) + "</strong>. Vence en 10 minutos. Revisa también la carpeta de spam.</p></div>" +
+                        '<div class="profile-fields"><div class="field"><label for="fCode">Código de 6 dígitos</label><input id="fCode" class="otp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000"></div></div>' +
+                        errBox("otpError") +
+                        '<p class="hint link-row"><button type="button" class="edit-profile-link" id="resendBtn">Reenviar el código</button><button type="button" class="edit-profile-link" id="changeBtn">Cambiar el correo</button></p>' +
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote">Falta: el código de 6 dígitos</span><button type="button" class="btn btn-blue" id="nextBtn" disabled>Verificar</button></div>';
+                    $("fCode").addEventListener("input", function () {
+                        this.value = digits(this.value).slice(0, 6);
+                        var ok = this.value.length === 6;
+                        $("nextBtn").disabled = !ok;
+                        $("missingNote").textContent = ok ? "" : "Falta: el código de 6 dígitos";
                     });
+                    $("resendBtn").addEventListener("click", function () { mem.otpSent = false; render(); });
+                    $("changeBtn").addEventListener("click", function () { mem.otpSent = false; state.email = ""; persist(); render(); });
+                    $("backBtn").addEventListener("click", function () { mem.otpSent = false; goTo(state.step - 1); });
+                    $("nextBtn").addEventListener("click", function () {
+                        var btn = this, code = $("fCode").value;
+                        if (code.length !== 6) return;
+                        btn.disabled = true; btn.textContent = "Verificando…"; showErr("otpError", "");
+                        hub("POST", "/public/signup/otp/verify", { email: state.email, code: code }).then(function (r) {
+                            state.token = r.signupToken; state.tokenAt = Date.now();
+                            if (!B.email) B.email = state.email;
+                            mem.otpSent = false; persist(); goTo(state.step + 1);
+                        }).catch(function (e) {
+                            btn.disabled = false; btn.textContent = "Verificar";
+                            showErr("otpError", e.status === 429 ? "Demasiados intentos. Pide un código nuevo." : e.status === 0 ? "No pudimos conectar. Intenta de nuevo." : "El código no es correcto o ya venció. Revísalo o pide uno nuevo.");
+                        });
+                    });
+                }
+
+                // ---------- Datos de facturación ----------
+                function renderBilling() {
+                    // Un código que vino en el enlace (?v=0001) deja marcado «Un vendedor de Midaz».
+                    if (/^\d{4}$/.test(state.sellerCode || "") && !state.source) state.source = VENDOR_SOURCE;
+                    container.innerHTML =
+                        '<div class="step-intro"><h2>Datos de facturación</h2><p>Con estos datos emitimos tu factura y creamos tu empresa en Midaz.</p></div>' +
+                        '<div class="profile-fields">' +
+                            field("fLegal", "Razón social o nombre", "text", "Ej. Farmacia La Salud, C.A.", B.legalName, 'autocomplete="organization"') +
+                            '<div class="two">' +
+                                '<div class="field"><label for="fDoc">RIF o cédula</label><div class="doc">' +
+                                    '<select id="fDocType" aria-label="Tipo de documento">' + DOC_TYPES.map(function (t) {
+                                        return "<option" + ((B.docType || "J") === t ? " selected" : "") + ">" + t + "</option>";
+                                    }).join("") + "</select>" +
+                                    '<input id="fDoc" type="text" inputmode="numeric" placeholder="12345678-9" value="' + esc(B.docNumber) + '">' +
+                                "</div></div>" +
+                                field("fPhone", "Teléfono o WhatsApp", "tel", "0414 123 4567", B.phone, 'inputmode="tel" autocomplete="tel"') +
+                            "</div>" +
+                            '<div class="field"><label for="fAddr">Dirección fiscal</label><textarea id="fAddr" rows="2" placeholder="Calle, edificio, ciudad y estado" autocomplete="street-address">' + esc(B.fiscalAddress) + "</textarea></div>" +
+                            '<div class="two">' +
+                                '<div class="field"><label for="fSource">¿Cómo nos conociste?</label><select id="fSource">' +
+                                    '<option value=""' + (state.source ? "" : " selected") + ">Elige una opción</option>" +
+                                    SOURCES.map(function (o) { return '<option' + (state.source === o ? " selected" : "") + ">" + esc(o) + "</option>"; }).join("") +
+                                "</select></div>" +
+                                '<div class="field" id="sellerBox"' + (state.source === VENDOR_SOURCE ? "" : " hidden") + '><label for="fSeller">Código del vendedor (4 dígitos)</label>' +
+                                    '<input id="fSeller" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="0001" value="' + esc(state.sellerCode || "") + '"></div>' +
+                            "</div>" +
+                            '<div class="two">' +
+                                field("fBEmail", "Correo de facturación", "email", "tu@comercio.com", B.email || state.email, 'inputmode="email" autocomplete="email"') +
+                                field("fContact", "Persona de contacto", "text", "Nombre y apellido", B.contactName, 'autocomplete="name"') +
+                            "</div>" +
+                        "</div>" +
+                        '<input type="text" id="website" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px">' +
+                        consentBlock() + errBox("sendError") +
+                        '<div class="step-nav">' + backButton() + '<span class="nav-fill missing-note" id="missingNote"></span><button type="button" class="btn btn-blue" id="nextBtn">' + billingCta() + "</button></div>";
+                    if (!B.email) B.email = state.email;
+                    function update() {
+                        var m = missingBilling();
+                        if (!consent.accepted) m.push("aceptar los documentos");
+                        $("nextBtn").disabled = m.length > 0;
+                        $("missingNote").textContent = m.length ? "Falta: " + m.join(", ") : "";
+                    }
+                    var map = { fLegal: "legalName", fPhone: "phone", fAddr: "fiscalAddress", fBEmail: "email", fContact: "contactName" };
+                    Object.keys(map).forEach(function (id) {
+                        $(id).addEventListener("input", function () { B[map[id]] = this.value; persist(); update(); });
+                    });
+                    $("fSource").addEventListener("change", function () {
+                        state.source = this.value;
+                        var vendor = state.source === VENDOR_SOURCE;
+                        if (!vendor) state.sellerCode = "";
+                        $("sellerBox").hidden = !vendor;
+                        persist(); update();
+                        if (vendor) $("fSeller").focus();
+                    });
+                    $("fSeller").addEventListener("input", function () { this.value = digits(this.value).slice(0, 4); state.sellerCode = this.value; persist(); update(); });
+                    $("fAccept").addEventListener("change", function () { consent.accepted = this.checked; update(); });
+                    $("fMarketing").addEventListener("change", function () { consent.marketing = this.checked; });
+                    $("fDocType").addEventListener("change", function () { B.docType = this.value; persist(); update(); });
+                    $("fDoc").addEventListener("input", function () {
+                        // Si pegan el documento completo (J-12345678-9), la letra pasa al selector.
+                        var m = /^\s*([VEJGPC])/i.exec(this.value);
+                        if (m) { B.docType = m[1].toUpperCase(); $("fDocType").value = B.docType; this.value = this.value.replace(/^\s*[A-Za-z]-?\s*/, ""); }
+                        B.docNumber = this.value; persist(); update();
+                    });
+                    update();
+                    bindBack();
+                    $("nextBtn").addEventListener("click", function () { submitSignup(this); });
+                }
+
+                // Aceptación del contrato: va en los datos de facturación (los 3 documentos con su versión y una sola casilla).
+                function consentBlock() {
+                    return '<h3 class="consent-title">Documentos del servicio</h3>' +
+                        '<ul class="doc-links">' + LEGAL.map(function (d) {
+                            return '<li><span>' + esc(d.title) + '</span><a href="' + esc(d.url) + '" target="_blank" rel="noopener">Leer · versión ' + esc(d.version) + "</a></li>";
+                        }).join("") + "</ul>" +
+                        '<div class="consent">' +
+                            '<label class="check-row"><input type="checkbox" id="fAccept"' + (consent.accepted ? " checked" : "") + '> <span>He leído y acepto estos documentos: ' +
+                                esc(LEGAL.map(function (d) { return d.title; }).join(", ")) + ".</span></label>" +
+                            '<label class="check-row optional"><input type="checkbox" id="fMarketing"' + (consent.marketing ? " checked" : "") + '> <span>Quiero recibir novedades y promociones de Midaz por correo y WhatsApp.</span></label>' +
+                        "</div>";
+                }
+                function billingCta() { return mem.offline ? "Enviar solicitud" : planIsFree() ? "Crear mi cuenta" : "Ir al pago"; }
+
+                function submitSignup(btn) {
+                    if (missingBilling().length || btn.disabled) return;
+                    btn.disabled = true; btn.textContent = "Enviando…"; showErr("sendError", "");
+                    var body = {
+                        signupToken: state.token, profile: profile(), planId: state.planId, period: state.period,
+                        billing: { legalName: B.legalName.trim(), rif: docText(), phone: B.phone.trim(), fiscalAddress: B.fiscalAddress.trim(), email: B.email.trim(), contactName: B.contactName.trim() },
+                        legal: { accepted: true, documents: LEGAL.map(function (d) { return { doc: d.doc, version: d.version }; }), marketing: consent.marketing },
+                    };
+                    if (mem.offline) return backupProspect(body, btn);
+                    hub("POST", "/public/signup", body).then(function (res) {
+                        state.signupId = res.signupId; state.status = res.status; state.checkout = res.checkout || null;
+                        persist();
+                        goTo(state.step + 1);
+                    }).catch(function (e) {
+                        btn.disabled = false; btn.textContent = billingCta();
+                        if (e.status === 409 || e.code === "RIF_ALREADY_REGISTERED") {
+                            return showErr("sendError", "Ya hay una empresa registrada con ese RIF. Si es la tuya, escríbenos por WhatsApp y te ayudamos a entrar.");
+                        }
+                        if (e.status === 401 || e.status === 403) {
+                            state.token = ""; persist();
+                            return showErr("sendError", "Tu verificación de correo venció. Vuelve al paso del correo y confirma el código otra vez.");
+                        }
+                        if (e.status === 400 || e.status === 422) {
+                            return showErr("sendError", "Revisa los datos: alguno no es válido. " + (e.message && e.message.length < 140 ? e.message : ""));
+                        }
+                        // El Hub no responde: el prospecto queda por correo para que un asesor lo dé de alta.
+                        backupProspect(body, btn);
+                    });
+                }
+
+                function backupProspect(body, btn) {
+                    var p = chosen(), pr = p ? planPrice(p) : { main: "", per: "" };
+                    var cot = p ? [p.name + " " + (state.period === "yearly" ? "anual" : "mensual") + ": " + pr.main + pr.per] : [];
+                    fetch("/api/alta", {
+                        method: "POST", headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                            name: B.contactName, company: B.legalName, rif: docText(), email: B.email, phone: B.phone, plan: planText(),
+                            modalidad: "activar", perfil: profileLines(), cotizacion: cot, website: $("website") ? $("website").value : "",
+                            aceptacion: { acepta: true, documentos: body.legal.documents, comercial: consent.marketing },
+                        }),
+                    }).then(function (r) {
+                        if (!r.ok) throw new Error(r.status);
+                        state.fallback = true; state.status = "ACTIVE"; state.signupId = "respaldo";
+                        persist(); goTo(state.step + 1);
+                    }).catch(function () {
+                        btn.disabled = false; btn.textContent = "Reintentar";
+                        showErr("sendError", "No pudimos crear tu cuenta ahora. Intenta de nuevo en unos minutos o escríbenos por WhatsApp.");
+                    });
+                }
+
+                // ---------- Pago con BNC ----------
+                var METHODS = {
+                    proof: ["Pago Móvil", "Paga desde tu banco y escribe la referencia"],
+                    c2p: ["Con mi banco (C2P)", "Clave C2P de tu banco"],
+                    card: ["Tarjeta", "Crédito, o débito Master / Visa"],
+                };
+                var METHOD_ORDER = ["proof", "c2p", "card"];
+                var pay = { method: "", cardKind: "credit", accountType: "principal", idType: "V", holderType: "V", prefix: "0414" };
+                function caracasToday() {
+                    return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Caracas", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+                }
+                function toBncPhone(local) { var d = digits(local); return d.charAt(0) === "0" ? "58" + d.slice(1) : d; }
+                function bankName(code) { var b = BANKS.filter(function (x) { return x[0] === String(code).padStart(4, "0"); })[0]; return b ? b[1] : code; }
+
+                function renderPay() {
+                    var co = state.checkout;
+                    if (!co) {
+                        // Se recargó la página: se recupera el cobro del Hub.
+                        if (!tokenValid()) return payExpired();
+                        container.innerHTML = '<p class="loading" role="status">Recuperando tu cobro…</p>';
+                        return hub("GET", "/public/signup/" + encodeURIComponent(state.signupId), null, state.token).then(function (r) {
+                            if (r.status === "ACTIVE") { state.status = "ACTIVE"; persist(); return render(); }
+                            if (!r.checkout) throw new Error("sin cobro");
+                            state.checkout = r.checkout; persist(); render();
+                        }).catch(payExpired);
+                    }
+                    var offered = co.methods || ["proof"];
+                    var methods = METHOD_ORDER.filter(function (m) { return offered.indexOf(m) !== -1; });
+                    if (!methods.length) methods = ["proof"];
+                    if (!pay.method || methods.indexOf(pay.method) === -1) pay.method = methods[0];
+                    var p = chosen();
+                    container.innerHTML =
+                        '<div class="step-intro"><h2>Paga tu plan</h2><p>Pagas con el BNC. El monto en bolívares sale de la tasa BCV de hoy y no lo escribes tú.</p></div>' +
+                        paySummary(co, p) +
+                        (methods.length > 1 ? '<div class="methods" role="tablist" aria-label="Forma de pago">' + methods.map(function (m) {
+                            return '<button type="button" class="method" role="tab" data-method="' + m + '" aria-selected="' + (pay.method === m) + '"><b>' + METHODS[m][0] + "</b><small>" + METHODS[m][1] + "</small></button>";
+                        }).join("") + "</div>" : "") +
+                        '<div id="payForm"></div>' +
+                        '<label class="check-row" style="margin-top:14px"><input type="checkbox" id="fPayTerms"> <span>Autorizo este cobro.</span></label>' +
+                        errBox("payError") +
+                        '<div class="step-nav"><span></span><button type="button" class="btn btn-blue" id="nextBtn"></button></div>';
+                    container.querySelectorAll("[data-method]").forEach(function (b) {
+                        b.addEventListener("click", function () { pay.method = b.dataset.method; renderPay(); });
+                    });
+                    paintPayForm(co);
+                    $("fPayTerms").addEventListener("change", updatePay);
+                    $("nextBtn").addEventListener("click", function () { submitPay(this); });
+                    updatePay();
+                }
+                // Resumen del cobro: plan y período, precio en USD, tasa BCV y total en bolívares (IVA solo si el Hub lo manda).
+                function paySummary(co, p) {
+                    var rate = co.rate ? (typeof co.rate === "number" ? bs(co.rate) : "Bs. " + co.rate) : "";
+                    var plan = p ? p.name + (Number(p.priceMonthly) ? (state.period === "yearly" ? " anual" : " mensual") : "") : "Tu plan";
+                    var hasTax = co.taxUsd != null && co.taxVes != null && Number(co.taxUsd) > 0;
+                    function row(k, v) { return "<div><dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd></div>"; }
+                    return '<dl class="summary">' + row("Plan", plan) + row("Precio", usd(co.amountUsd)) + (rate ? row("Tasa BCV", rate + " por USD") : "") +
+                        (hasTax ? row("IVA", usd(co.taxUsd) + " (" + bs(co.taxVes) + ")") : "") +
+                        '<div class="total"><dt>Total a pagar hoy</dt><dd>' + esc(bs(co.amountVes)) + "</dd></div></dl>";
+                }
+                function payExpired() {
+                    container.innerHTML =
+                        '<div class="step-intro"><h2>Retoma tu pago</h2><p>Tu sesión venció. Empieza de nuevo: usa el mismo correo y te guiamos. Si ya pagaste, escríbenos por <a class="link" href="' + esc(CONFIG.WHATSAPP_URL) + '" target="_blank" rel="noopener">WhatsApp</a> para confirmarlo.</p></div>' +
+                        '<div class="step-nav"><span></span><button type="button" class="btn btn-blue" id="restartBtn">Empezar de nuevo</button></div>';
+                    $("restartBtn").addEventListener("click", reset);
+                }
+                function opt(list, sel) { return list.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === sel ? " selected" : "") + ">" + esc(x[1]) + "</option>"; }).join(""); }
+                function idField(id, typeKey, label) {
+                    return '<div class="field"><label for="' + id + '">' + label + '</label><div class="doc"><select id="' + id + 'T" aria-label="Tipo de documento">' +
+                        ["V", "E", "J", "G", "P"].map(function (t) { return "<option" + (pay[typeKey] === t ? " selected" : "") + ">" + t + "</option>"; }).join("") +
+                        '</select><input id="' + id + '" type="text" inputmode="numeric" maxlength="10" placeholder="12345678" autocomplete="off"></div></div>';
+                }
+                function phoneField(id, label) {
+                    return '<div class="field"><label for="' + id + '">' + label + '</label><div class="phone"><select id="' + id + 'P" aria-label="Operadora">' +
+                        ["0412", "0414", "0416", "0422", "0424", "0426"].map(function (t) { return "<option" + (pay.prefix === t ? " selected" : "") + ">" + t + "</option>"; }).join("") +
+                        '</select><input id="' + id + '" type="text" inputmode="numeric" maxlength="7" placeholder="1234567" autocomplete="tel-national"></div></div>';
+                }
+                function bankField(label) {
+                    return '<div class="field"><label for="fBank">' + label + '</label><select id="fBank"><option value="">Elige tu banco</option>' +
+                        BANKS.map(function (b) { return '<option value="' + b[0] + '">' + b[0] + " · " + esc(b[1]) + "</option>"; }).join("") + "</select></div>";
+                }
+                function paintPayForm(co) {
+                    var h = "";
+                    if (pay.method === "card") {
+                        h = '<div class="grid-two">' +
+                            '<div class="field"><label for="fKind">Tipo de tarjeta</label><select id="fKind"><option value="credit"' + (pay.cardKind === "credit" ? " selected" : "") + '>Crédito (Visa o MasterCard)</option><option value="debit"' + (pay.cardKind === "debit" ? " selected" : "") + ">Débito (Master / Visa del BNC)</option></select></div>" +
+                            '<div class="field"><label for="fNum">Número de tarjeta</label><input id="fNum" type="text" inputmode="numeric" maxlength="19" autocomplete="cc-number"></div>' +
+                            '<div class="field"><label for="fMM">Vence (mes)</label><input id="fMM" type="text" inputmode="numeric" maxlength="2" placeholder="MM" autocomplete="cc-exp-month"></div>' +
+                            '<div class="field"><label for="fYY">Vence (año)</label><input id="fYY" type="text" inputmode="numeric" maxlength="4" placeholder="AAAA" autocomplete="cc-exp-year"></div>' +
+                            '<div class="field"><label for="fCvv">CVV</label><input id="fCvv" type="password" inputmode="numeric" maxlength="3" autocomplete="cc-csc"></div>' +
+                            (pay.cardKind === "debit" ? '<div class="field"><label for="fPin">PIN</label><input id="fPin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div>' +
+                                '<div class="field"><label for="fAcc">Cuenta a debitar</label><select id="fAcc">' + opt([["principal", "Principal"], ["ahorro", "Ahorro"], ["corriente", "Corriente"]], pay.accountType) + "</select></div>" : "") +
+                            '<div class="field"><label for="fHolder">Nombre en la tarjeta</label><input id="fHolder" type="text" autocomplete="cc-name"></div>' +
+                            idField("fHid", "holderType", "Cédula o RIF del titular") + "</div>";
+                    } else {
+                        if (pay.method === "proof") {
+                            var pm = co.pagoMovil || {};
+                            h += '<div class="pay-note"><b>Haz tu Pago Móvil a:</b><br>' +
+                                (pm.bankCode ? "Banco: <strong>" + esc(String(pm.bankCode).padStart(4, "0") + " " + bankName(pm.bankCode)) + "</strong><br>" : "") +
+                                (pm.rif ? "RIF o cédula: <strong>" + esc(pm.rif) + "</strong><br>" : "") +
+                                (pm.phone ? "Teléfono: <strong>" + esc(pm.phone) + "</strong><br>" : "") +
+                                "Monto: <strong>" + esc(bs(co.amountVes)) + "</strong> (debe ser exactamente este)<br>" +
+                                '<span class="hint">Después escribe aquí los datos de tu pago para que el BNC lo confirme.</span></div>';
+                        }
+                        h += '<div class="grid-two">' + bankField(pay.method === "proof" ? "Banco desde el que pagaste" : "Tu banco") +
+                            phoneField("fPh", pay.method === "proof" ? "Teléfono desde el que pagaste" : "Teléfono de tu cuenta");
+                        if (pay.method === "c2p") {
+                            h += idField("fCid", "idType", "Cédula o RIF del titular") +
+                                '<div class="field"><label for="fTok">Clave C2P (6 a 8 dígitos)</label><input id="fTok" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div>';
+                        } else {
+                            h += '<div class="field"><label for="fRef">Referencia</label><input id="fRef" type="text" inputmode="numeric" maxlength="12" autocomplete="off"></div>' +
+                                '<div class="field"><label for="fDate">Fecha del pago</label><input id="fDate" type="date" max="' + caracasToday() + '" value="' + caracasToday() + '"></div>';
+                        }
+                        h += "</div>";
+                    }
+                    $("payForm").innerHTML = h;
+                    // Solo números donde corresponde; los datos de pago nunca se guardan en el navegador.
+                    ["fNum", "fMM", "fYY", "fCvv", "fPin", "fHid", "fCid", "fPh", "fTok", "fRef"].forEach(function (id) {
+                        var el = $(id);
+                        if (el) el.addEventListener("input", function () { this.value = digits(this.value).slice(0, Number(this.getAttribute("maxlength") || 20)); updatePay(); });
+                    });
+                    ["fHolder", "fBank", "fDate"].forEach(function (id) { var el = $(id); if (el) el.addEventListener("input", updatePay); });
+                    var k = $("fKind"); if (k) k.addEventListener("change", function () { pay.cardKind = this.value; paintPayForm(co); updatePay(); });
+                    var a = $("fAcc"); if (a) a.addEventListener("change", function () { pay.accountType = this.value; });
+                    var t1 = $("fHidT"); if (t1) t1.addEventListener("change", function () { pay.holderType = this.value; updatePay(); });
+                    var t2 = $("fCidT"); if (t2) t2.addEventListener("change", function () { pay.idType = this.value; updatePay(); });
+                    var pp = $("fPhP"); if (pp) pp.addEventListener("change", function () { pay.prefix = this.value; updatePay(); });
+                }
+                function val(id) { var e = $(id); return e ? e.value : ""; }
+                function payProblem() {
+                    if (!$("fPayTerms").checked) return "Autoriza el cobro para poder pagar.";
+                    if (pay.method === "card") {
+                        if (val("fNum").length < 13) return "Escribe el número completo de la tarjeta.";
+                        var mm = Number(val("fMM"));
+                        if (!(mm >= 1 && mm <= 12) || val("fYY").length !== 4) return "Escribe el vencimiento como mes y año (MM y AAAA).";
+                        if (val("fCvv").length !== 3) return "El CVV tiene 3 dígitos.";
+                        if (pay.cardKind === "debit" && val("fPin").length < 4) return "Escribe el PIN de tu tarjeta de débito.";
+                        if (val("fHolder").trim().length < 3) return "Escribe el nombre como aparece en la tarjeta.";
+                        return idError(pay.holderType, val("fHid"));
+                    }
+                    if (!val("fBank")) return "Elige tu banco.";
+                    if (val("fPh").length !== 7) return "El teléfono debe tener la operadora y 7 dígitos.";
+                    if (pay.method === "c2p") {
+                        var e = idError(pay.idType, val("fCid"));
+                        if (e) return e;
+                        if (val("fTok").length < 6) return "La clave C2P tiene entre 6 y 8 dígitos.";
+                    } else {
+                        if (val("fRef").length < 4) return "Escribe la referencia que te dio tu banco.";
+                        if (!val("fDate")) return "Elige la fecha en que hiciste el pago.";
+                    }
+                    return null;
+                }
+                function updatePay() {
+                    var b = $("nextBtn");
+                    if (!b || b.dataset.busy) return;
+                    var amount = state.checkout ? bs(state.checkout.amountVes) : "";
+                    b.textContent = pay.method === "proof" ? "Confirmar mi pago" : "Pagar " + amount;
+                    b.disabled = !!payProblem();
+                }
+                function submitPay(btn) {
+                    var problem = payProblem();
+                    if (problem) return showErr("payError", problem);
+                    showErr("payError", "");
+                    btn.disabled = true; btn.dataset.busy = "1"; btn.textContent = "Procesando…";
+                    var phone = toBncPhone(pay.prefix + val("fPh")), path, body;
+                    if (pay.method === "card") {
+                        path = "pay-card";
+                        body = { cardKind: pay.cardKind, cardNumber: val("fNum"), expiryMonth: Number(val("fMM")), expiryYear: Number(val("fYY")), cvv: val("fCvv"),
+                            holderName: val("fHolder").trim(), holderId: pay.holderType + val("fHid"), termsAccepted: true };
+                        if (pay.cardKind === "debit") { body.pin = val("fPin"); body.accountType = pay.accountType; }
+                    } else if (pay.method === "c2p") {
+                        path = "pay-c2p";
+                        body = { bankCode: Number(val("fBank")), phoneNumber: phone, idDocument: pay.idType + val("fCid"), token: val("fTok"), termsAccepted: true };
+                    } else {
+                        path = "payment-proof";
+                        body = { bankCode: Number(val("fBank")), phoneNumber: phone, reference: val("fRef"), requestDate: val("fDate"), termsAccepted: true };
+                    }
+                    hub("POST", "/public/signup/" + encodeURIComponent(state.signupId) + "/" + path, body, state.token).then(function (r) {
+                        delete btn.dataset.busy;
+                        if (r.status === "ACTIVE") { state.status = "ACTIVE"; persist(); return goTo(state.step + 1); }
+                        if (r.status === "PENDING_PAYMENT") {
+                            renderPending();
+                            return;
+                        }
+                        showErr("payError", r.message || "No se pudo procesar el pago. Revisa los datos e intenta de nuevo.");
+                        updatePay();
+                    }).catch(function (e) {
+                        delete btn.dataset.busy;
+                        showErr("payError", e.status === 401 || e.status === 403 ? "Tu sesión venció. Recarga la página y retoma el pago." :
+                            e.status === 429 ? "Demasiados intentos. Espera unos minutos." : (e.message && e.message.length < 160 && e.status ? e.message : "No se pudo procesar el pago. Revisa los datos e intenta de nuevo."));
+                        updatePay();
+                    });
+                }
+                function renderPending() {
+                    container.innerHTML =
+                        '<div class="done-box"><h2>Estamos confirmando tu pago</h2>' +
+                        "<p>El banco aún no nos confirma el cobro. Puede tardar unos minutos. Cuando se apruebe, te llegarán tus credenciales a <strong>" + esc(B.email || state.email) + "</strong>.</p>" +
+                        '<p><button type="button" class="btn btn-blue" id="recheckBtn">Revisar de nuevo</button></p>' + errBox("payError") + "</div>";
+                    $("recheckBtn").addEventListener("click", function () {
+                        var b = this; b.disabled = true; b.textContent = "Revisando…";
+                        hub("GET", "/public/signup/" + encodeURIComponent(state.signupId), null, state.token).then(function (r) {
+                            if (r.status === "ACTIVE") { state.status = "ACTIVE"; persist(); return goTo(state.step + 1); }
+                            b.disabled = false; b.textContent = "Revisar de nuevo";
+                            showErr("payError", "Todavía no vemos el pago. Intenta de nuevo en un momento.");
+                        }).catch(function () { b.disabled = false; b.textContent = "Revisar de nuevo"; showErr("payError", "No pudimos revisar. Intenta de nuevo."); });
+                    });
+                }
+
+                // ---------- Listo ----------
+                function renderDone() {
+                    var email = B.email || state.email;
+                    container.innerHTML = state.fallback
+                        ? '<div class="done-box"><div class="check">✓</div><h2>¡Listo! Recibimos tu solicitud</h2>' +
+                          "<p>No pudimos crear tu cuenta de inmediato, pero ya tenemos tus datos. Un asesor de Midaz te escribirá a <strong>" + esc(email) + "</strong> o al " + esc(B.phone || "") + " para completar el alta.</p>" +
+                          '<p><button type="button" class="edit-profile-link" id="editBtn">✎ Empezar otra solicitud</button></p></div>'
+                        : '<div class="done-box"><div class="check">✓</div><h2>Revisa tu correo</h2>' +
+                          "<p>Ahí están tus credenciales para entrar a Midaz: te las enviamos a <strong>" + esc(email) + "</strong>. Si no las ves, mira la carpeta de spam.</p>" +
+                          "<p>También te llegará la factura y el calendario de cobro.</p>" +
+                          '<a class="btn btn-blue" href="' + esc(CONFIG.ERP_URL) + '">Entrar a Midaz</a>' +
+                          '<p><button type="button" class="edit-profile-link" id="editBtn">✎ Empezar otra solicitud</button></p></div>';
+                    $("editBtn").addEventListener("click", reset);
                 }
 
                 render();
             })();
         </script>
-    </body>
-</html>
+    <LandingFooter />
+</LandingLayout>

@@ -1,5 +1,5 @@
-// Función de Vercel: recibe la solicitud de /comenzar (demo o alta, con el plan y su cotización) y la envía por correo
-// a soporte desde una cuenta de Gmail.
+// Función de Vercel: respaldo de /comenzar. El alta normal va al Hub (PUBLIC_HUB_URL); esta función solo recibe al
+// prospecto cuando el Hub no responde, con el plan y su cotización, y lo envía por correo a soporte desde una cuenta de Gmail.
 // Variables en Vercel: GMAIL_USER y GMAIL_APP_PASSWORD (contraseña de aplicación de Google, no la normal),
 // y ALTA_TO (destinatario, por defecto soporte@midazve.com).
 // Opcional: EVIDENCIA_URL (y EVIDENCIA_TOKEN) para enviar la evidencia de aceptación al registro inalterable de Midaz
@@ -64,7 +64,7 @@ export default async function handler(req, res) {
     const perfil = (Array.isArray(body.perfil) ? body.perfil : []).slice(0, 16).map(clean).filter(Boolean);
     const cotizacion = (Array.isArray(body.cotizacion) ? body.cotizacion : []).slice(0, 10).map(clean).filter(Boolean);
     // Qué pidió el cliente: ver una demo con un asesor (por defecto) o activar su plan.
-    const demo = body.modalidad !== "activar";
+    const demo = body.modalidad === "demo";
 
     const user = process.env.GMAIL_USER;
     const pass = process.env.GMAIL_APP_PASSWORD;
@@ -90,7 +90,7 @@ export default async function handler(req, res) {
     }
 
     const text = [
-        demo ? "Solicitud de demo de Midaz" : "Nueva solicitud de alta en Midaz",
+        demo ? "Solicitud de demo de Midaz" : "Prospecto de alta en Midaz (el Hub no respondió, hay que darlo de alta a mano)",
         "",
         `Quiere: ${demo ? "ver una demo con un asesor" : "activar su plan"}`,
         "",

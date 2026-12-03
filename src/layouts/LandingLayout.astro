@@ -130,5 +130,24 @@ const jsonLd = {
                 (window as any).__lenis = new Lenis({ autoRaf: true, lerp: 0.09, anchors: { offset: -96 } });
             }
         </script>
+        <script is:inline>
+            // El código de vendedor (?v=0001) viaja hasta /comenzar desde cualquier botón y desde el formulario del pie.
+            (function () {
+                try {
+                    var v = new URLSearchParams(location.search).get("v");
+                    if (!v || !/^\d{4}$/.test(v)) return;
+                    document.querySelectorAll('a[href^="/comenzar"]').forEach(function (a) {
+                        var u = new URL(a.getAttribute("href"), location.origin);
+                        u.searchParams.set("v", v);
+                        a.setAttribute("href", u.pathname + u.search);
+                    });
+                    document.querySelectorAll('form[action="/comenzar"]').forEach(function (f) {
+                        var i = document.createElement("input");
+                        i.type = "hidden"; i.name = "v"; i.value = v;
+                        f.appendChild(i);
+                    });
+                } catch (e) {}
+            })();
+        </script>
     </body>
 </html>
