@@ -999,7 +999,8 @@ const CONFIG = { HUB_URL, ERP_URL, TURNSTILE_KEY, SIMULATE, WHATSAPP_URL };
                           '<p><button type="button" class="edit-profile-link" id="editBtn">✎ Empezar otra solicitud</button></p></div>'
                         : '<div class="done-box"><div class="check">✓</div><h2>Revisa tu correo</h2>' +
                           "<p>Ahí están tus credenciales para entrar a Midaz: te las enviamos a <strong>" + esc(email) + "</strong>. Si no las ves, mira la carpeta de spam.</p>" +
-                          "<p>También te llegará la factura y el calendario de cobro.</p>" +
+                          // Un plan gratis no tiene factura ni cobro (E2E 03-12: Arranca prometía «la factura y el calendario de cobro»).
+                          (planIsFree() ? "" : "<p>También te llegará la factura y el calendario de cobro.</p>") +
                           '<a class="btn btn-blue" href="' + esc(CONFIG.ERP_URL) + '">Entrar a Midaz</a>' +
                           '<p><button type="button" class="edit-profile-link" id="editBtn">✎ Empezar otra solicitud</button></p></div>';
                     $("editBtn").addEventListener("click", reset);
