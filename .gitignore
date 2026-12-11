@@ -33,3 +33,6 @@ claude
 .claude
 .agents
 
+
+# macOS
+.DS_Store
