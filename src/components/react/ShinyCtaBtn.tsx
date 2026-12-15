@@ -5,7 +5,7 @@ interface ShinyCtaBtnProps {
   children?: React.ReactNode;
 }
 
-export default function ShinyCtaBtn({ href = "/comenzar", children = "Solicitar acceso anticipado →" }: ShinyCtaBtnProps) {
+export default function ShinyCtaBtn({ href = "/comenzar", children = "Adquiere Midaz →" }: ShinyCtaBtnProps) {
   return (
     <a href={href} style={{ display: "inline-block", textDecoration: "none" }}>
       <ShinyButton
