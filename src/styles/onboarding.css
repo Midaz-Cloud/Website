@@ -312,3 +312,59 @@
 .btn-outline:hover { background: var(--navy); color: #fff; }
 
 @media (prefers-reduced-motion: reduce) { .alta * { transition: none !important; } }
+
+/* ---------- Arma tu Midaz ---------- */
+.arma { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 320px); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .arma { grid-template-columns: minmax(0, 1fr); } }
+.arma-pick { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.arma-base {
+    display: flex; flex-direction: column; gap: 2px; padding: 14px 18px; border-radius: 16px;
+    border: 2px solid var(--orange-line); background: var(--orange-soft);
+}
+.arma-base b { font-size: 14px; color: #9a4f00; }
+.arma-base span { font-size: 16px; font-weight: 600; color: var(--navy); }
+.arma-sec h3, .arma-total h3 { margin: 0; font-family: "Funnel Display", Poppins, sans-serif; font-size: 19px; font-weight: 700; color: var(--navy); }
+.arma-hint { margin: 4px 0 0; font-size: 14px; color: var(--text-dim); }
+.arma-mods { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-top: 12px; }
+.mod {
+    display: flex; flex-direction: column; gap: 3px; text-align: left; cursor: pointer; font-family: inherit;
+    background: var(--surface); border: 1.5px solid var(--slate-line); border-radius: 14px; padding: 12px 14px;
+    box-shadow: var(--shadow); transition: border-color 0.15s ease, background 0.15s ease;
+}
+.mod b { font-size: 15.5px; color: var(--navy); }
+.mod small { font-size: 13.5px; color: var(--text-dim); }
+.mod .mod-note { color: var(--maybe); }
+.mod:hover { border-color: rgba(0, 75, 224, 0.5); }
+.mod[aria-pressed="true"] { border-color: var(--blue); background: var(--blue-soft); }
+.mod[aria-pressed="true"] b { color: var(--blue); }
+.mod:focus-visible, .stepper button:focus-visible { outline: 3px solid rgba(0, 75, 224, 0.35); outline-offset: 2px; }
+.arma-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 12px 0;
+    border-bottom: 1px solid var(--slate-line);
+}
+.arma-sec h3 + .arma-row { margin-top: 6px; }
+.arma-row:last-child { border-bottom: 0; }
+.arma-row > div:first-child { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.arma-row b { font-size: 15.5px; color: var(--navy); }
+.arma-row small { font-size: 13.5px; color: var(--text-dim); line-height: 1.4; }
+.arma-row input { margin-top: 8px; min-height: 42px; font-size: 15px; }
+.stepper { display: inline-flex; align-items: center; border: 1.5px solid var(--slate-line); border-radius: 99px; flex: none; background: var(--surface); }
+.stepper button {
+    width: 44px; height: 44px; border: 0; background: transparent; border-radius: 99px; cursor: pointer;
+    font: 600 20px Poppins, sans-serif; color: var(--blue);
+}
+.stepper button:disabled { color: var(--slate); cursor: default; }
+.stepper output { min-width: 2.2ch; text-align: center; font-weight: 700; color: var(--navy); font-variant-numeric: tabular-nums; }
+.arma-total {
+    position: sticky; top: 110px; padding: 18px; border-radius: 18px; border: 1px solid var(--slate-line);
+    background: #f7f9fd; display: flex; flex-direction: column; gap: 10px;
+}
+.arma-total ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.arma-total li { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; color: var(--text-dim); }
+.arma-total li b { color: var(--navy); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.arma-notes { margin: 0; font-size: 13.5px; color: var(--maybe); line-height: 1.45; }
+.arma-sum { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--orange-line); padding-top: 10px; }
+.arma-sum span { font-weight: 600; color: var(--navy); }
+.arma-sum b { font-family: "Funnel Display", Poppins, sans-serif; font-size: 26px; color: var(--navy); font-variant-numeric: tabular-nums; }
+.arma-total .fine { margin: 0; }
+@media (max-width: 860px) { .arma-total { position: static; } }
